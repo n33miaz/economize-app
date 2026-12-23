@@ -39,7 +39,7 @@ function diretivas(politica: string): Record<string, string[]> {
 
 /** O hash de cada script embutido numa página, como a CSP o escreve. */
 const hashesDe = (pagina: string) =>
-  [...ler(join(PUBLIC, pagina)).matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
+  [...ler(join(PUBLIC, pagina)).matchAll(/<script[^>]*>([^]*?)<\/script[^>]*>/gi)].map(
     ([, corpo]) => `'sha256-${createHash("sha256").update(corpo).digest("base64")}'`,
   );
 
