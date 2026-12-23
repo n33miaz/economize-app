@@ -1,4 +1,11 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   ActivityIndicator,
   AppState,
@@ -25,6 +32,18 @@ import {
 
 interface Props {
   children: React.ReactNode;
+}
+
+// Padrão `true`: sem gate na árvore não há tranca a respeitar
+const AppLiberado = createContext(true);
+
+/**
+ * O app está aberto para quem olha? Falso antes da hidratação, trancado ou
+ * coberto. Quem age sobre dado financeiro sem um toque (importar um arquivo
+ * recebido) consulta isto antes.
+ */
+export function useAppUnlocked(): boolean {
+  return useContext(AppLiberado);
 }
 
 /**
@@ -93,6 +112,10 @@ export default function BiometricGate({ children }: Props) {
   const [authorized, setAuthorized] = useState(false);
   /** Já houve uma tentativa que não deu certo? Muda só o texto de apoio. */
   const [falhou, setFalhou] = useState(false);
+  /** A biometria existe no aparelho mas não respondeu: só a senha abre. */
+  const [indisponivel, setIndisponivel] = useState(false);
+  /** O app saiu da frente (lista de recentes, chamada, outra atividade). */
+  const [foraDaFrente, setForaDaFrente] = useState(false);
   const [verificando, setVerificando] = useState(false);
   const backgroundedAt = useRef<number | null>(null);
 
@@ -123,15 +146,26 @@ export default function BiometricGate({ children }: Props) {
       // A web entra por aqui igual ao celular desde que o adaptador ganhou o
       // caminho do WebAuthn: no navegador do telefone a digital existe, e antes
       // este mesmo teste a declarava "sem hardware" e liberava a tranca
-      const { available } = await biometricSupport();
-      if (!available) {
-        // Sem hardware o gate degrada em silêncio e desarma a preferência para
-        // não travar as próximas aberturas
-        setBiometric(false);
-        forgetBiometrics();
-        setAuthorized(true);
+      let suporte: Awaited<ReturnType<typeof biometricSupport>>;
+      try {
+        suporte = await biometricSupport();
+      } catch {
+        suporte = { available: false, reason: "unsupported" };
+      }
+      if (!suporte.available) {
+        // Só a falta de HARDWARE desarma: ali a tranca nunca mais abriria. Já
+        // digitais apagadas ou consulta que falha podem ser obra de quem está
+        // com o aparelho na mão, então o app segue trancado e a senha é a saída
+        if (suporte.reason === "no-hardware") {
+          setBiometric(false);
+          forgetBiometrics();
+          setAuthorized(true);
+        } else {
+          setIndisponivel(true);
+        }
         return;
       }
+      setIndisponivel(false);
       if (await verifyBiometrics("Desbloqueie o Economize!")) {
         setAuthorized(true);
         setFalhou(false);
@@ -167,6 +201,10 @@ export default function BiometricGate({ children }: Props) {
   // mudança de estado.
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (next) => {
+      // No mesmo evento que decide retrancar: o React junta as duas mudanças
+      // num render só, e nenhum quadro do conteúdo aparece entre a cobertura
+      // sair e a tranca entrar
+      setForaDaFrente(next !== "active");
       if (next === "background") {
         backgroundedAt.current = Date.now();
         return;
@@ -192,6 +230,8 @@ export default function BiometricGate({ children }: Props) {
   }, [relockPolicy, relockAfterMinutes]);
 
   const locked = hasHydrated && gateRequired && !authorized;
+  const coberto = gateRequired && foraDaFrente;
+  const escondido = locked || coberto;
 
   /**
    * ENQUANTO TRANCADO, NINGUÉM ANUNCIA NADA.
@@ -255,6 +295,7 @@ export default function BiometricGate({ children }: Props) {
    */
   const entrarComSenha = useCallback(() => {
     setFalhou(false);
+    setIndisponivel(false);
     logout();
   }, [logout]);
 
@@ -264,129 +305,148 @@ export default function BiometricGate({ children }: Props) {
   }
 
   return (
-    <View style={{ flex: 1 }}>
-      <View
-        style={{ flex: 1 }}
-        // A tela de bloqueio esconde o conteúdo dos olhos, mas não do leitor
-        // de tela: sem isto o TalkBack/VoiceOver navegaria os dados
-        // financeiros por trás dela
-        importantForAccessibility={locked ? "no-hide-descendants" : "auto"}
-        accessibilityElementsHidden={locked}
-      >
-        {children}
-      </View>
-      {locked && (
-        // No mesmo commit de render das rotas: nenhum quadro do conteúdo vaza
-        // antes do desbloqueio. Ocupa a tela inteira, com o fundo do app —
-        // é o app fechado, não um aviso por cima dele.
+    <AppLiberado.Provider value={!escondido}>
+      <View style={{ flex: 1 }}>
         <View
-          accessibilityViewIsModal
-          style={{
-            position: "absolute",
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: t.background.base,
-            alignItems: "center",
-            justifyContent: "center",
-            paddingHorizontal: spacing[6],
-            paddingTop: insets.top,
-            paddingBottom: insets.bottom + spacing[6],
-          }}
+          style={{ flex: 1 }}
+          // A tela de bloqueio esconde o conteúdo dos olhos, mas não do leitor
+          // de tela: sem isto o TalkBack/VoiceOver navegaria os dados
+          // financeiros por trás dela
+          importantForAccessibility={escondido ? "no-hide-descendants" : "auto"}
+          accessibilityElementsHidden={escondido}
         >
+          {children}
+        </View>
+        {locked && (
+          // No mesmo commit de render das rotas: nenhum quadro do conteúdo vaza
+          // antes do desbloqueio. Ocupa a tela inteira, com o fundo do app —
+          // é o app fechado, não um aviso por cima dele.
           <View
+            accessibilityViewIsModal
             style={{
-              width: 120,
-              height: 120,
-              borderRadius: radius.full,
-              backgroundColor: t.accent.neonMuted,
+              position: "absolute",
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              backgroundColor: t.background.base,
               alignItems: "center",
               justifyContent: "center",
-              marginBottom: spacing[8],
+              paddingHorizontal: spacing[6],
+              paddingTop: insets.top,
+              paddingBottom: insets.bottom + spacing[6],
             }}
           >
-            <FingerprintPattern size={56} color={t.accent.neon} />
-          </View>
-
-          <Text
-            style={{
-              color: t.text.primary,
-              fontSize: 22,
-              fontWeight: "700",
-              textAlign: "center",
-            }}
-          >
-            Economize! está trancado
-          </Text>
-          <Text
-            style={{
-              color: t.text.secondary,
-              fontSize: 15,
-              lineHeight: 22,
-              textAlign: "center",
-              marginTop: spacing[3],
-              marginBottom: spacing[8],
-              maxWidth: 320,
-            }}
-          >
-            {falhou
-              ? "Não deu certo. Toque em OK para tentar de novo."
-              : "Use sua biometria para abrir."}
-          </Text>
-
-          <TouchableOpacity
-            onPress={runAuth}
-            disabled={verificando}
-            activeOpacity={0.85}
-            accessibilityLabel="OK"
-            accessibilityRole="button"
-            accessibilityState={{ disabled: verificando, busy: verificando }}
-            style={{
-              width: "100%",
-              maxWidth: 320,
-              backgroundColor: t.accent.neon,
-              paddingVertical: spacing[4],
-              borderRadius: radius.full,
-              alignItems: "center",
-              opacity: verificando ? 0.7 : 1,
-            }}
-          >
-            {verificando ? (
-              <ActivityIndicator color={t.text.inverse} />
-            ) : (
-              <Text
-                style={{
-                  color: t.text.inverse,
-                  fontWeight: "700",
-                  fontSize: 16,
-                }}
-              >
-                OK
-              </Text>
-            )}
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={entrarComSenha}
-            activeOpacity={0.7}
-            accessibilityLabel="Entrar com senha"
-            accessibilityRole="button"
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            style={{ marginTop: spacing[6] }}
-          >
-            <Text
+            <View
               style={{
-                color: t.text.tertiary,
-                fontWeight: "600",
-                fontSize: 14,
+                width: 120,
+                height: 120,
+                borderRadius: radius.full,
+                backgroundColor: t.accent.neonMuted,
+                alignItems: "center",
+                justifyContent: "center",
+                marginBottom: spacing[8],
               }}
             >
-              Entrar com senha
+              <FingerprintPattern size={56} color={t.accent.neon} />
+            </View>
+
+            <Text
+              style={{
+                color: t.text.primary,
+                fontSize: 22,
+                fontWeight: "700",
+                textAlign: "center",
+              }}
+            >
+              Economize! está trancado
             </Text>
-          </TouchableOpacity>
-        </View>
-      )}
-    </View>
+            <Text
+              style={{
+                color: t.text.secondary,
+                fontSize: 15,
+                lineHeight: 22,
+                textAlign: "center",
+                marginTop: spacing[3],
+                marginBottom: spacing[8],
+                maxWidth: 320,
+              }}
+            >
+              {indisponivel
+                ? "Biometria indisponível agora. Entre com a sua senha."
+                : falhou
+                  ? "Não deu certo. Toque em OK para tentar de novo."
+                  : "Use sua biometria para abrir."}
+            </Text>
+
+            <TouchableOpacity
+              onPress={runAuth}
+              disabled={verificando}
+              activeOpacity={0.85}
+              accessibilityLabel="OK"
+              accessibilityRole="button"
+              accessibilityState={{ disabled: verificando, busy: verificando }}
+              style={{
+                width: "100%",
+                maxWidth: 320,
+                backgroundColor: t.accent.neon,
+                paddingVertical: spacing[4],
+                borderRadius: radius.full,
+                alignItems: "center",
+                opacity: verificando ? 0.7 : 1,
+              }}
+            >
+              {verificando ? (
+                <ActivityIndicator color={t.text.inverse} />
+              ) : (
+                <Text
+                  style={{
+                    color: t.text.inverse,
+                    fontWeight: "700",
+                    fontSize: 16,
+                  }}
+                >
+                  OK
+                </Text>
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={entrarComSenha}
+              activeOpacity={0.7}
+              accessibilityLabel="Entrar com senha"
+              accessibilityRole="button"
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              style={{ marginTop: spacing[6] }}
+            >
+              <Text
+                style={{
+                  color: t.text.tertiary,
+                  fontWeight: "600",
+                  fontSize: 14,
+                }}
+              >
+                Entrar com senha
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
+        {coberto && (
+          // Só o fundo do app, sem saldo nenhum: é o que a lista de recentes
+          // deve fotografar
+          <View
+            testID="privacy-cover"
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              backgroundColor: t.background.base,
+            }}
+          />
+        )}
+      </View>
+    </AppLiberado.Provider>
   );
 }
