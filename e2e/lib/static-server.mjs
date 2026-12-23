@@ -1,8 +1,10 @@
 // Serve o `dist` do `expo export` com fallback de SPA, sem dependência.
+// Aplica os cabeçalhos do `render.yaml`, para o roteiro ver as mesmas travas da
+// produção: uma violação da CSP sai no console, e o roteiro reprova.
 // Uso: node static-server.mjs <dir> <porta> [arquivo-do-pid]
 import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize, resolve, sep } from "node:path";
 
 const [dirArg, portArg, pidFile] = process.argv.slice(2);
@@ -26,6 +28,34 @@ const TYPES = {
   ".webmanifest": "application/manifest+json",
   ".txt": "text/plain; charset=utf-8",
 };
+
+// A API do build do e2e é local; a política publicada só conhece a de produção.
+// O `run.sh` deixa a porta dela neste arquivo, dentro do `dist`
+const portMark = join(root, ".e2e-api-port");
+const localApi = existsSync(portMark)
+  ? `http://127.0.0.1:${readFileSync(portMark, "utf8").trim()}`
+  : null;
+
+const blueprint = readFileSync(new URL("../../render.yaml", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+const RULES = [
+  ...blueprint.matchAll(/^ {6}- path: (\S+)\n {8}name: (\S+)\n {8}value: (.+)$/gm),
+].map(([, path, name, raw]) => {
+  const value = raw.replace(/^"|"$/g, "");
+  return {
+    path,
+    name,
+    value: localApi ? value.replaceAll("https://economize-api.onrender.com", localApi) : value,
+  };
+});
+if (!RULES.some((rule) => rule.name === "Content-Security-Policy")) {
+  throw new Error("não li os cabeçalhos do render.yaml");
+}
+
+function headersFor(path) {
+  const matches = ({ path: rule }) =>
+    rule.endsWith("*") ? path.startsWith(rule.slice(0, -1)) : path === rule;
+  return Object.fromEntries(RULES.filter(matches).map(({ name, value }) => [name.toLowerCase(), value]));
+}
 
 async function fileFor(urlPath) {
   const clean = normalize(decodeURIComponent(urlPath)).replace(/^[\\/]+/, "");
@@ -56,6 +86,7 @@ createServer(async (req, res) => {
   try {
     const body = await readFile(file);
     res.writeHead(200, {
+      ...headersFor(path),
       "content-type": TYPES[extname(file).toLowerCase()] ?? "application/octet-stream",
       "cache-control": "no-store",
     });
