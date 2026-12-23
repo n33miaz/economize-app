@@ -7,7 +7,23 @@ import { useToastStore } from "../store/toastStore";
 import { healthUrlFrom, waitForServer } from "../store/serverStore";
 import { APP_VERSION, platformHeader, versionHeaders } from "../utils/appVersion";
 import type { AnalysisRange } from "../utils/cycleWindow";
-import { SessionEndedError, describeRequestFailure } from "./requestFailure";
+import {
+  SessionEndedError,
+  UNCONFIRMED_WRITE_MESSAGE,
+  describeRequestFailure,
+  isReplaySafe,
+} from "./requestFailure";
+
+declare module "axios" {
+  export interface AxiosRequestConfig {
+    /**
+     * Esta gravação pode ser repetida sozinha depois de um timeout ou de um
+     * 5xx. Só marque quando o SERVIDOR reconhece a segunda chegada (hash,
+     * chave única do cliente): sem isso, repetir grava em dobro.
+     */
+    replaySafe?: boolean;
+  }
+}
 
 // A leitura das falhas mora em módulo próprio (puro, sem cliente HTTP) e sai
 // também por aqui: quem já importa o `api` não precisa saber onde ela vive
@@ -86,6 +102,13 @@ const RATE_LIMIT_SILENT_WAIT_S = 5;
 /** Pausa antes da única repetição silenciosa de um 5xx. */
 const SERVER_RETRY_BACKOFF_MS = 1000;
 
+/**
+ * O login só confere a senha e emite um token: repetir não grava nada, e é ele
+ * que costuma encontrar o servidor hibernado. O segundo passo fica de fora —
+ * o código vale uma vez só.
+ */
+const REPLAY_SAFE_PATHS = new Set(["/auth/login"]);
+
 type RetryableRequest = InternalAxiosRequestConfig & {
   _wakeAttempted?: boolean;
   _retried?: boolean;
@@ -154,6 +177,9 @@ api.interceptors.response.use(
     // machuca: o 401 atrasado de quem saiu derrubaria a sessão de quem acabou
     // de entrar, com um "sessão expirada" que não é verdade
     if (fromEndedSession(originalRequest)) return abandoned();
+    if (originalRequest && REPLAY_SAFE_PATHS.has(originalRequest.url ?? "")) {
+      originalRequest.replaySafe = true;
+    }
     const failure = describeRequestFailure(error);
     const { showToast } = useToastStore.getState();
 
@@ -184,7 +210,8 @@ api.interceptors.response.use(
 
     // Servidor acordando (sem resposta, ou 502/503 do proxy da hospedagem):
     // em vez de repetir contra um container que ainda nem subiu, espera o
-    // health responder — com o aviso do serverStore na tela — e refaz UMA vez
+    // health responder — com o aviso do serverStore na tela — e refaz UMA vez.
+    // Gravação espera igual, mas não é refeita: a primeira pode ter chegado
     if (
       failure.kind === "waking" &&
       originalRequest &&
@@ -196,10 +223,11 @@ api.interceptors.response.use(
       // agora mandaria o pedido de quem saiu com o token de quem entrou — um
       // POST de uma pessoa gravado na conta da outra
       if (fromEndedSession(originalRequest)) return abandoned();
-      if (awake) return api(originalRequest);
+      if (awake && isReplaySafe(originalRequest)) return api(originalRequest);
     }
 
-    // 429 com prazo curto: espera o que o servidor pediu e repete em silêncio
+    // 429 com prazo curto: espera o que o servidor pediu e repete em silêncio.
+    // Vale para gravação também: o limite recusa antes de processar
     if (
       failure.kind === "rate-limited" &&
       originalRequest &&
@@ -221,6 +249,7 @@ api.interceptors.response.use(
     if (
       failure.kind === "server" &&
       failure.retryable &&
+      isReplaySafe(originalRequest) &&
       originalRequest &&
       !originalRequest._retried
     ) {
@@ -232,9 +261,13 @@ api.interceptors.response.use(
 
     // Daqui para baixo a repetição já foi feita (ou não cabia). Só a AÇÃO do
     // usuário ganha toast — e no tom certo: 429 e servidor acordando são
-    // informação, não alarme vermelho
+    // informação, não alarme vermelho; gravação sem confirmação é um aviso
     if (isUserAction(originalRequest) && failure.retryable) {
-      showToast(failure.message, failure.kind === "server" ? "error" : "info");
+      if (failure.message === UNCONFIRMED_WRITE_MESSAGE) {
+        showToast(failure.message, "warning");
+      } else {
+        showToast(failure.message, failure.kind === "server" ? "error" : "info");
+      }
     }
 
     return Promise.reject(error);
@@ -706,6 +739,8 @@ export const uploadBankStatement = async (
   const response = await api.post("/bank-statements/upload", formData, {
     headers,
     timeout: 180000,
+    // O servidor reconhece o arquivo pelo hash, único por usuário
+    replaySafe: true,
   });
   return response.data;
 };
@@ -3641,6 +3676,7 @@ export const upsertShoppingTrip = async (
   const response = await api.put<ShoppingTripDto>(
     `/shopping/trips/${encodeURIComponent(trip.clientId)}`,
     trip,
+    { replaySafe: true },
   );
   return response.data;
 };
