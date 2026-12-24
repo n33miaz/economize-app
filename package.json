@@ -12,7 +12,13 @@
     "postinstall": "node scripts/gravar-versao.js"
   },
   "overrides": {
-    "react-native-tab-view": "4.2.2"
+    "react-native-tab-view": "4.2.2",
+    "@expo/metro-config": {
+      "postcss": "^8.5.23"
+    },
+    "expo-dev-launcher": {
+      "ajv": "^8.18.0"
+    }
   },
   "dependencies": {
     "@expo-google-fonts/roboto": "^0.4.1",
