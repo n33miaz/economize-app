@@ -106,6 +106,20 @@ describe("biometrics (web)", () => {
     });
   });
 
+  it("autenticador sumiu mas há credencial guardada: não é falta de hardware", async () => {
+    guardado["@economize_webauthn_credential"] = "AQIDBA";
+    (
+      globalThis as any
+    ).window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable.mockResolvedValue(
+      false,
+    );
+
+    expect(await biometricSupport()).toEqual({
+      available: false,
+      reason: "not-enrolled",
+    });
+  });
+
   describe("enrollBiometrics", () => {
     it("cria a credencial de PLATAFORMA, exigindo verificação do usuário", async () => {
       credentials.create.mockResolvedValue({

@@ -1,5 +1,6 @@
 import React from "react";
 import { Linking, Platform } from "react-native";
+import { useAppUnlocked } from "../components/BiometricGate";
 import { useBankStore } from "../store/bankStore";
 import { ehArquivoDeFora } from "../utils/arquivoRecebido";
 import {
@@ -33,6 +34,7 @@ export function useArquivoRecebido(
 ): void {
   const receberArquivo = useBankStore((s) => s.receberArquivo);
   const arquivoRecebido = useBankStore((s) => s.arquivoRecebido);
+  const liberado = useAppUnlocked();
 
   React.useEffect(() => {
     // No navegador não existe "abrir com": a URL inicial é a da própria página,
@@ -61,11 +63,12 @@ export function useArquivoRecebido(
   }, [receberArquivo]);
 
   React.useEffect(() => {
-    if (!arquivoRecebido || !autenticado || !navegador) return;
+    // Trancado, o arquivo espera parqueado e nada se mexe atrás da tranca
+    if (!arquivoRecebido || !autenticado || !liberado || !navegador) return;
     // Enquanto o container não estiver pronto, navegar é um erro silencioso; o
     // efeito roda de novo quando a sessão ou o arquivo mudarem, e a abertura
     // normal do app já deixa o container pronto antes de qualquer toque
     if (navegador.isReady && !navegador.isReady()) return;
     navigateToStatement(navegador);
-  }, [arquivoRecebido, autenticado, navegador]);
+  }, [arquivoRecebido, autenticado, liberado, navegador]);
 }
