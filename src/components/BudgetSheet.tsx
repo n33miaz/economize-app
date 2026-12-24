@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import X from "lucide-react-native/dist/esm/icons/x";
+import { Pressable, ScrollView, Text } from "react-native";
 
 import { clearBudget, setBudget } from "../services/api";
 import { useTheme } from "../theme/ThemeProvider";
-import { radius, SHEET_PADDING, spacing } from "../theme/ds";
+import { SHEET_PADDING, spacing } from "../theme/ds";
 import * as Haptics from "../utils/haptics";
 import { formatBRL, parseAmount } from "../utils/money";
 import CustomModal from "./CustomModal";
+import { SheetCaption, SheetHeader, SheetMoneyField, SheetSubmitButton } from "./SheetParts";
 
 export interface BudgetTarget {
   categoryId: string;
@@ -111,32 +111,15 @@ export default function BudgetSheet({ visible, target, onClose, onSaved }: Props
     <CustomModal visible={visible} onClose={onClose}>
       {target ? (
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={SHEET_PADDING}>
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              marginBottom: spacing[3],
-            }}
-          >
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: t.text.primary, fontSize: 16, fontWeight: "800" }}>
-                Teto de {nome}
-              </Text>
-              <Text style={{ color: t.text.tertiary, fontSize: 12, marginTop: 2 }}>
-                {existente != null
-                  ? `Hoje: ${formatBRL(existente)} por mês`
-                  : "Esta categoria ainda não tem teto"}
-              </Text>
-            </View>
-            <Pressable
-              onPress={onClose}
-              accessibilityRole="button"
-              accessibilityLabel="Fechar"
-              hitSlop={8}
-            >
-              <X size={20} color={t.text.tertiary} />
-            </Pressable>
-          </View>
+          <SheetHeader
+            title={`Teto de ${nome}`}
+            subtitle={
+              existente != null
+                ? `Hoje: ${formatBRL(existente)} por mês`
+                : "Esta categoria ainda não tem teto"
+            }
+            onClose={onClose}
+          />
 
           <Text style={{ color: t.text.secondary, fontSize: 12, lineHeight: 17 }}>
             O teto é por mês, mesmo quando você lê o gasto pelo seu ciclo de
@@ -145,36 +128,11 @@ export default function BudgetSheet({ visible, target, onClose, onSaved }: Props
             para impedir.
           </Text>
 
-          <Text
-            style={{
-              color: t.text.tertiary,
-              fontSize: 10,
-              fontWeight: "700",
-              textTransform: "uppercase",
-              letterSpacing: 0.5,
-              marginTop: spacing[4],
-            }}
-          >
-            Quanto por mês
-          </Text>
-          <TextInput
+          <SheetCaption>Quanto por mês</SheetCaption>
+          <SheetMoneyField
             value={amount}
             onChangeText={setAmount}
-            keyboardType="decimal-pad"
-            accessibilityLabel={`Teto mensal de ${nome}`}
-            placeholder="0,00"
-            placeholderTextColor={t.text.tertiary}
-            style={{
-              color: t.text.primary,
-              fontSize: 18,
-              fontWeight: "700",
-              borderWidth: 1,
-              borderColor: t.border.subtle,
-              borderRadius: radius.lg,
-              paddingHorizontal: spacing[3],
-              paddingVertical: spacing[3],
-              marginTop: spacing[2],
-            }}
+            label={`Teto mensal de ${nome}`}
           />
 
           {error ? (
@@ -183,30 +141,12 @@ export default function BudgetSheet({ visible, target, onClose, onSaved }: Props
             </Text>
           ) : null}
 
-          <Pressable
+          <SheetSubmitButton
+            label={existente != null ? "Reajustar o teto" : "Guardar o teto"}
+            text={existente != null ? "Reajustar" : "Guardar"}
+            busy={isSaving}
             onPress={submit}
-            disabled={isSaving}
-            accessibilityRole="button"
-            accessibilityLabel={existente != null ? "Reajustar o teto" : "Guardar o teto"}
-            accessibilityState={{ disabled: isSaving }}
-            style={{
-              height: 48,
-              borderRadius: radius.xl,
-              alignItems: "center",
-              justifyContent: "center",
-              backgroundColor: t.accent.neon,
-              opacity: isSaving ? 0.5 : 1,
-              marginTop: spacing[4],
-            }}
-          >
-            {isSaving ? (
-              <ActivityIndicator size="small" color={t.text.inverse} />
-            ) : (
-              <Text style={{ color: t.text.inverse, fontWeight: "700", fontSize: 14 }}>
-                {existente != null ? "Reajustar" : "Guardar"}
-              </Text>
-            )}
-          </Pressable>
+          />
 
           {existente != null ? (
             <Pressable
