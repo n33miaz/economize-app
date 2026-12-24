@@ -210,6 +210,9 @@ beforeEach(() => {
   esquecerVisita();
   finishConnect.mockReset().mockResolvedValue(true);
   showToast.mockReset();
+  // Nenhum teste fala com a API de verdade: ela recusa o token de mentira, e
+  // o 401 atrasado encerraria a sessão no meio de outro teste
+  api.defaults.adapter = () => new Promise(() => {});
   jest.spyOn(Linking, "addEventListener").mockImplementation(((
     _evento: string,
     ouvinte: (evento: { url: string }) => void,
