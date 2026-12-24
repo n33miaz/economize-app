@@ -64,6 +64,13 @@ export const FAILURE_MESSAGES: Record<RequestFailureKind, string> = {
 };
 
 /**
+ * Gravação que ficou sem confirmação. "Tente de novo" aqui seria o conselho
+ * errado: a primeira tentativa pode ter chegado, e a segunda gravaria em dobro.
+ */
+export const UNCONFIRMED_WRITE_MESSAGE =
+  "O servidor não confirmou. O registro pode ter sido salvo: confira antes de tentar de novo.";
+
+/**
  * A resposta de uma sessão que já acabou.
  *
  * <p>O interceptor da API rejeita com isto toda resposta (boa ou ruim) de uma
@@ -217,6 +224,31 @@ function hadNoResponse(error: unknown): boolean {
   );
 }
 
+/** Métodos que só leem: repetir não muda nada no servidor. */
+const READ_METHODS = new Set(["get", "head"]);
+
+/**
+ * O pedido pode ser refeito sem ninguém pedir? Leitura sempre; gravação só
+ * quando quem chamou garantiu, com `replaySafe`, que a segunda chegada não
+ * grava de novo.
+ */
+export function isReplaySafe(
+  config: { method?: string; replaySafe?: boolean } | undefined,
+): boolean {
+  return (
+    READ_METHODS.has((config?.method ?? "get").toLowerCase()) ||
+    config?.replaySafe === true
+  );
+}
+
+/** A frase da falha sem confirmação, conforme o pedido lia ou gravava. */
+function unconfirmedMessage(error: unknown, kind: RequestFailureKind): string {
+  const config = (
+    error as { config?: { method?: string; replaySafe?: boolean } } | null
+  )?.config;
+  return isReplaySafe(config) ? FAILURE_MESSAGES[kind] : UNCONFIRMED_WRITE_MESSAGE;
+}
+
 function readRetryAfterSeconds(error: unknown): number | null {
   const raw = readResponseHeader(error, "Retry-After");
   if (raw === null) return null;
@@ -258,7 +290,9 @@ export function describeRequestFailure(error: unknown): RequestFailure {
   if (status === null) {
     if (!hadNoResponse(error)) return failure("unknown", null, false);
     if (browserIsOffline()) return failure("offline", null, true);
-    return failure("waking", null, true);
+    return failure("waking", null, true, {
+      message: unconfirmedMessage(error, "waking"),
+    });
   }
 
   if (status === 401 || status === 403) {
@@ -274,11 +308,17 @@ export function describeRequestFailure(error: unknown): RequestFailure {
     WAKING_STATUSES.has(status) &&
     readResponseHeader(error, HOSTING_ROUTING_HEADER) !== null
   ) {
-    return failure("waking", status, true);
+    return failure("waking", status, true, {
+      message: unconfirmedMessage(error, "waking"),
+    });
   }
   if (status >= 500) {
     const detail = readTrustedServerDetail(error);
-    if (detail === null) return failure("server", status, true);
+    if (detail === null) {
+      return failure("server", status, true, {
+        message: unconfirmedMessage(error, "server"),
+      });
+    }
     // O 503 classificado diz "agora não, tente em alguns minutos": repetir
     // em um segundo só refaria o trabalho todo (na sincronização, a leitura
     // de cada banco no provedor, gastando cota) para cair no mesmo lugar
@@ -336,7 +376,12 @@ export function describeSaveFailure(error: unknown, fallback: string): string {
     status !== null && status >= 500
       ? readTrustedServerDetail(error)
       : readDetail(error);
-  return detail ?? describeLoadFailure(error, fallback);
+  if (detail !== null) return detail;
+  // "Falha ao salvar" depois de um 5xx afirmaria o que ninguém sabe
+  const { message } = describeRequestFailure(error);
+  return message === UNCONFIRMED_WRITE_MESSAGE
+    ? message
+    : describeLoadFailure(error, fallback);
 }
 
 /** Teto da mensagem no log: o bastante para reconhecer, curto para não vazar. */
