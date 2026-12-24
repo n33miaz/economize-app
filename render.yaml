@@ -48,6 +48,40 @@ services:
       - path: /assets/*
         name: Cache-Control
         value: public, max-age=31536000, immutable
+      # Segurança. A sessão da web mora no localStorage: o que impede um script
+      # injetado de levá-la é a política abaixo. `webHeaders.test.ts` cobra cada
+      # linha, e o servidor do e2e aplica estes mesmos valores.
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      # A câmera é do leitor de nota fiscal; o resto o site não usa
+      - path: /*
+        name: Permissions-Policy
+        value: "camera=(self), microphone=(), geolocation=(), payment=(), usb=()"
+      # De onde vem cada fonte:
+      #   sha256-...      os scripts embutidos em conectar-banco e baixar. Mudou
+      #                   o script, mudou o hash: o teste mostra o valor novo.
+      #   cdn.jsdelivr    o leitor de QR que o expo-camera carrega num worker
+      #   pluggy.ai       a conexão bancária. Está aqui, e não só na página dela,
+      #                   porque o Render não documenta o que faz com duas regras
+      #                   do mesmo nome: se as duas valerem, a mais fechada
+      #                   derrubaria a conexão.
+      #   unsafe-inline   só em estilo: o react-native-web cria <style> em
+      #                   tempo de execução e escreve style="" nos elementos
+      #   img-src https:  as fotos das notícias vêm de qualquer jornal
+      - path: /*
+        name: Content-Security-Policy
+        value: "default-src 'self'; script-src 'self' 'sha256-/ci6F2MbvuVz+hn5NZqruFPjftiFYOi9TH5b9Mbr7hw=' 'sha256-kf5F+mU01p7hqI0yat8pUJFMMbEwbtJeLlVehPk0UJQ=' https://cdn.jsdelivr.net/npm/jsqr@1.2.0/dist/jsQR.min.js https://cdn.pluggy.ai/pluggy-connect/; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https://economize-api.onrender.com https://connect.pluggy.ai https://api.pluggy.ai; frame-src https://connect.pluggy.ai; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+      # A política própria da página do banco, mais fechada que a do site. Só
+      # RELATA por enquanto: o provedor não publica a lista de hosts do widget, e
+      # esta saiu da leitura do script dele (v2.8.2). Vira obrigatória depois de
+      # uma conexão de verdade sem aviso no console.
+      - path: /conectar-banco.html
+        name: Content-Security-Policy-Report-Only
+        value: "default-src 'self'; script-src 'self' 'sha256-/ci6F2MbvuVz+hn5NZqruFPjftiFYOi9TH5b9Mbr7hw=' https://cdn.pluggy.ai/pluggy-connect/; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src https://connect.pluggy.ai https://api.pluggy.ai; frame-src https://connect.pluggy.ai; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
     routes:
       # ORDEM IMPORTA, e esta rota existe por causa de um defeito real: a
       # reescrita geral abaixo é avaliada ANTES do arquivo estático, então
