@@ -1,6 +1,10 @@
 import { Platform, Share } from "react-native";
 import * as FileSystem from "expo-file-system";
 
+import { getApiErrorStatus } from "../../services/api";
+import { useAuthStore } from "../../store/authStore";
+import { waitForServer } from "../../store/serverStore";
+import { useVersionStore } from "../../store/versionStore";
 import { downloadMyData } from "../myDataExport";
 
 jest.mock("expo-file-system", () => ({
@@ -18,9 +22,15 @@ jest.mock("expo-file-system", () => ({
 
 let mockToken = "t";
 
+jest.mock("../../store/serverStore", () => ({
+  ...jest.requireActual("../../store/serverStore"),
+  waitForServer: jest.fn().mockResolvedValue(true),
+}));
+const mockEspera = waitForServer as jest.Mock;
+
+// O tratamento das recusas é o de verdade: é o mesmo dos outros pedidos
 jest.mock("../../services/api", () => ({
-  __esModule: true,
-  default: {},
+  ...jest.requireActual("../../services/api"),
   fetchMyDataZip: jest.fn(),
   myDataFileName: () => "economize-meus-dados-2026-11-13.zip",
   myDataExportRequest: () => ({
@@ -32,6 +42,7 @@ jest.mock("../../services/api", () => ({
 const fs = FileSystem as unknown as {
   downloadAsync: jest.Mock;
   deleteAsync: jest.Mock;
+  readAsStringAsync: jest.Mock;
   writeAsStringAsync: jest.Mock;
   StorageAccessFramework: {
     requestDirectoryPermissionsAsync: jest.Mock;
@@ -156,5 +167,83 @@ describe("downloadMyData no aparelho", () => {
     });
     expect(compartilhar).not.toHaveBeenCalled();
     expect(fs.deleteAsync).toHaveBeenCalled();
+  });
+
+  it("401: encerra a sessão, como em qualquer outro pedido", async () => {
+    plataforma("android");
+    useAuthStore.setState({ token: "t", userName: "Ana" });
+    fs.downloadAsync.mockResolvedValue({ status: 401 });
+
+    await expect(downloadMyData()).rejects.toBeTruthy();
+
+    expect(useAuthStore.getState().token).toBeNull();
+    expect(fs.deleteAsync).toHaveBeenCalled();
+  });
+
+  it("401 de quem saiu não encerra a sessão de quem entrou", async () => {
+    plataforma("android");
+    useAuthStore.setState({ token: "de-outra-pessoa", userName: "Bia" });
+    fs.downloadAsync.mockResolvedValue({ status: 401 });
+    fs.readAsStringAsync.mockImplementationOnce(async () => {
+      mockToken = "de-outra-pessoa";
+      return "{}";
+    });
+
+    await expect(downloadMyData()).rejects.toMatchObject({
+      sessionEnded: true,
+    });
+
+    expect(useAuthStore.getState().token).toBe("de-outra-pessoa");
+  });
+
+  it("426: abre a tela de atualização, com a versão mínima da resposta", async () => {
+    plataforma("android");
+    useAuthStore.setState({ token: "t", userName: "Ana" });
+    const markUpgradeRequired = jest.fn();
+    useVersionStore.setState({ markUpgradeRequired });
+    fs.downloadAsync.mockResolvedValue({ status: 426 });
+    fs.readAsStringAsync.mockResolvedValueOnce('{"minVersion":"9.9.9"}');
+
+    await expect(downloadMyData()).rejects.toBeTruthy();
+
+    expect(markUpgradeRequired).toHaveBeenCalledWith({ minVersion: "9.9.9" });
+    expect(useAuthStore.getState().token).toBe("t");
+  });
+
+  it.each([409, 429])("o status %i chega a quem mostra a falha", async (status) => {
+    plataforma("android");
+    fs.downloadAsync.mockResolvedValue({ status });
+
+    const erro = await downloadMyData().catch((e) => e);
+
+    expect(getApiErrorStatus(erro)).toBe(status);
+  });
+
+  it("espera o servidor acordar antes de baixar", async () => {
+    plataforma("android");
+    let acordou!: (ok: boolean) => void;
+    mockEspera.mockReturnValueOnce(new Promise((ok) => (acordou = ok)));
+    fs.downloadAsync.mockResolvedValue({ status: 409 });
+
+    const pedido = downloadMyData().catch((e) => e);
+    await new Promise((ok) => setTimeout(ok, 10));
+    expect(mockEspera).toHaveBeenCalledWith(
+      expect.stringMatching(/\/actuator\/health$/),
+    );
+    expect(fs.downloadAsync).not.toHaveBeenCalled();
+
+    acordou(true);
+    await pedido;
+    expect(fs.downloadAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("servidor que não acorda é lido como falta de resposta, sem baixar", async () => {
+    plataforma("android");
+    mockEspera.mockResolvedValueOnce(false);
+
+    await expect(downloadMyData()).rejects.toMatchObject({
+      code: "ERR_NETWORK",
+    });
+    expect(fs.downloadAsync).not.toHaveBeenCalled();
   });
 });

@@ -134,7 +134,12 @@ export default function CustomModal({
   const fecharPeloArrasto = useCallback(() => {
     Keyboard.dismiss();
     onCloseRef.current();
-  }, []);
+    // Quem abriu pode não fechar (uma exclusão em curso): aí a folha volta ao
+    // lugar, em vez de ficar parada onde o dedo a largou
+    requestAnimationFrame(() => {
+      if (visibleRef.current) modalTranslateY.value = withSpring(0, sheetSpring);
+    });
+  }, [modalTranslateY]);
 
   /**
    * Puxar a folha para baixo fecha — o que a alça sempre prometeu.
@@ -150,6 +155,7 @@ export default function CustomModal({
   const arrasto = useMemo(
     () =>
       Gesture.Pan()
+        .withTestId("custom-modal-drag")
         .enabled(!isWide)
         .onUpdate((evento) => {
           // Só desce: puxar para cima não estica a folha

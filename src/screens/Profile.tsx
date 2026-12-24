@@ -402,6 +402,9 @@ export default function Profile() {
       }
       Haptics.notificationAsync();
     } catch (e) {
+      const { kind } = describeRequestFailure(e);
+      // sessão encerrada e versão vencida já foram tratadas para o app todo
+      if (kind === "unauthorized" || kind === "upgrade") return;
       if (getApiErrorStatus(e) === 429) {
         // o limite é dividido com o Nino e os relatórios: pode não ter sido
         // esta a função que a pessoa acabou de usar
@@ -413,7 +416,7 @@ export default function Profile() {
         );
       } else if (
         getApiErrorStatus(e) === null &&
-        describeRequestFailure(e).kind === "waking"
+        kind === "waking"
       ) {
         showToast(
           "O arquivo não chegou. Verifique a conexão e tente de novo.",

@@ -40,7 +40,7 @@ describe("authStore — persistência", () => {
     legacyGetItem.mockImplementation(() => Promise.resolve(null));
   });
 
-  it("grava só token, nome e a chave do último usuário", () => {
+  it("grava só token, nome, a chave do último usuário e a exclusão pendente", () => {
     useAuthStore.setState({
       token: "tok",
       userName: "Ana",
@@ -53,6 +53,7 @@ describe("authStore — persistência", () => {
       token: "tok",
       userName: "Ana",
       lastUserKey: "abc123",
+      pendingDeletion: null,
     });
   });
 

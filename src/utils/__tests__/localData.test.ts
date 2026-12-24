@@ -1,5 +1,6 @@
 // O mock do AsyncStorage é global, em jest.setup.js
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as FileSystem from "expo-file-system";
 import * as SecureStore from "expo-secure-store";
 
 import { clearLocalData } from "../localData";
@@ -16,6 +17,12 @@ import { useWalletStore } from "../../store/walletStore";
 import { useReportsStore } from "../../store/reportsStore";
 import { useCategoriesStore } from "../../store/categoriesStore";
 import type { BankTransaction, ConnectorAccount } from "../../services/api";
+
+jest.mock("expo-file-system", () => ({
+  cacheDirectory: "file:///cache/",
+  readDirectoryAsync: jest.fn().mockResolvedValue([]),
+  deleteAsync: jest.fn().mockResolvedValue(undefined),
+}));
 
 const cartao: ConnectorAccount = {
   id: "acc-cartao",
@@ -124,6 +131,19 @@ describe("clearLocalData", () => {
     expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith(
       "_economize_device_token",
     );
+  });
+
+  it("apaga também os arquivos da pessoa que ficaram no cache", async () => {
+    (FileSystem.readDirectoryAsync as jest.Mock).mockResolvedValueOnce([
+      "economize-dados-2026-11-13.json",
+      "ExponentAsset-abc.ttf",
+    ]);
+
+    await clearLocalData();
+
+    expect(
+      (FileSystem.deleteAsync as jest.Mock).mock.calls.map(([uri]) => uri),
+    ).toEqual(["file:///cache/economize-dados-2026-11-13.json"]);
   });
 
   it("restores persisted stores to first-install defaults", async () => {

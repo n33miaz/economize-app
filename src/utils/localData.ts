@@ -24,8 +24,9 @@ export async function clearLocalData(): Promise<void> {
   // O segredo do aparelho confiável saiu do AsyncStorage para o cofre do
   // sistema, e o `clear()` acima não alcança o cofre: sem isto, "apagar dados
   // locais" deixaria o aparelho reconhecido e o segundo fator dispensado. A
-  // sessão no cofre é sobrescrita pelo `logout()` do fim
-  await forgetDeviceToken();
+  // sessão no cofre é sobrescrita pelo `logout()` do fim. As exportações e os
+  // extratos recebidos são arquivos, e o `clear()` também não chega neles
+  await Promise.all([forgetDeviceToken(), clearCachedFiles()]);
 
   // reset() zera inclusive biometricChoiceMade: sem dados locais, o modal do
   // login volta a oferecer a escolha da biometria — coerente com um app recém
@@ -36,7 +37,7 @@ export async function clearLocalData(): Promise<void> {
   // agora, e esquece quem foi a última — senão o `set` do logout abaixo
   // regravaria no disco recém-limpo o rastro de quem usou o aparelho
   clearPersonalData();
-  useAuthStore.setState({ lastUserKey: null });
+  useAuthStore.setState({ lastUserKey: null, pendingDeletion: null });
 
   useAuthStore.getState().logout();
 }
@@ -55,7 +56,7 @@ export async function clearLocalData(): Promise<void> {
  */
 export async function forgetDeletedAccount(): Promise<void> {
   clearPersonalData();
-  useAuthStore.setState({ lastUserKey: null });
+  useAuthStore.setState({ lastUserKey: null, pendingDeletion: null });
   useAuthStore.getState().logout();
   await Promise.all([forgetDeviceToken(), clearCachedFiles()]);
 }

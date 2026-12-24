@@ -6,6 +6,7 @@ import * as DocumentPicker from "expo-document-picker";
 import { useToastStore } from "../store/toastStore";
 import { healthUrlFrom, waitForServer } from "../store/serverStore";
 import { APP_VERSION, platformHeader, versionHeaders } from "../utils/appVersion";
+import { userKeyFromToken } from "../utils/sessionIdentity";
 import type { AnalysisRange } from "../utils/cycleWindow";
 import {
   SessionEndedError,
@@ -158,6 +159,61 @@ function isUserAction(config: RetryableRequest | undefined): boolean {
 const sleep = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+/**
+ * As recusas que valem para o app inteiro, venham de que pedido vierem: 401 e
+ * 403 encerram a sessão, 426 abre a tela de atualização. Devolve o erro com
+ * que rejeitar, ou `null` quando a falha é assunto de quem pediu.
+ *
+ * <p>Separada do interceptor porque o download nativo do ZIP não passa por ele.
+ */
+export function settleGlobalRefusal(
+  error: unknown,
+  sentWith: string | null | undefined,
+): unknown | null {
+  const failure = describeRequestFailure(error);
+
+  // 426: o servidor não fala mais com esta versão. Nem retry nem toast —
+  // quem assume é o gate de atualização, e o corpo (ProblemDetail) já traz
+  // a versão mínima e o endereço do download. Import tardio pelo mesmo
+  // motivo do authStore abaixo: o store de versão importa esta API.
+  if (failure.kind === "upgrade") {
+    const { useVersionStore } = require("../store/versionStore");
+    useVersionStore
+      .getState()
+      .markUpgradeRequired(
+        (error as { response?: { data?: UpgradeRequiredProblem } }).response
+          ?.data,
+      );
+    return error;
+  }
+
+  if (failure.kind !== "unauthorized") return null;
+
+  const { useAuthStore } = require("../store/authStore");
+  const { showToast } = useToastStore.getState();
+  const pending: string | null = useAuthStore.getState().pendingDeletion;
+  // A conta desta sessão tem uma exclusão sem resposta, e o servidor não a
+  // reconhece mais: era esta a resposta. Só com a sessão DELA — o 401 do login
+  // é senha errada, e o de outra conta não diz nada desta
+  if (
+    failure.status === 401 &&
+    pending !== null &&
+    userKeyFromToken(sentWith) === pending
+  ) {
+    const { forgetDeletedAccount } = require("../utils/localData");
+    // A sessão cai na hora; o resto é disco, e não rejeita
+    void forgetDeletedAccount();
+    showToast(ACCOUNT_DELETED_MESSAGE, "success");
+    // Sessão encerrada, e não 401: "sua sessão expirou" por cima deste aviso
+    // contaria outra história
+    return new SessionEndedError();
+  }
+
+  useAuthStore.getState().logout();
+  showToast(failure.message, "warning");
+  return error;
+}
+
 // "Você está offline" sai UMA vez por queda: o flag só volta a zero quando
 // uma resposta chega de fato — não a cada dez segundos enquanto a rede não
 // volta
@@ -183,22 +239,8 @@ api.interceptors.response.use(
     const failure = describeRequestFailure(error);
     const { showToast } = useToastStore.getState();
 
-    // 426: o servidor não fala mais com esta versão. Nem retry nem toast —
-    // quem assume é o gate de atualização, e o corpo (ProblemDetail) já traz
-    // a versão mínima e o endereço do download. Import tardio pelo mesmo
-    // motivo do authStore abaixo: o store de versão importa esta API.
-    if (failure.kind === "upgrade") {
-      const { useVersionStore } = require("../store/versionStore");
-      useVersionStore.getState().markUpgradeRequired(error.response?.data);
-      return Promise.reject(error);
-    }
-
-    if (failure.kind === "unauthorized") {
-      const { useAuthStore } = require("../store/authStore");
-      useAuthStore.getState().logout();
-      showToast(failure.message, "warning");
-      return Promise.reject(error);
-    }
+    const refusal = settleGlobalRefusal(error, originalRequest?._sessionToken);
+    if (refusal !== null) return Promise.reject(refusal);
 
     if (failure.kind === "offline") {
       if (!offlineNoticed) {
@@ -1848,6 +1890,11 @@ export const logoutAllSessions = async (): Promise<void> => {
 
 // --- Meus dados (LGPD) ---
 
+export const ACCOUNT_DELETED_MESSAGE = "Sua conta foi excluída.";
+
+/** Status em que o servidor recusou a exclusão sem excluir nada. */
+const DELETION_REFUSED = new Set([400, 409, 426, 429]);
+
 /** Nome sugerido para o ZIP; o servidor manda o mesmo no Content-Disposition. */
 export const myDataFileName = (today: Date = new Date()): string =>
   `economize-meus-dados-${today.toISOString().slice(0, 10)}.zip`;
@@ -1873,6 +1920,13 @@ export const myDataExportRequest = (): {
   };
 };
 
+/**
+ * O download nativo não passa pelo interceptor, que é quem espera o servidor
+ * hibernado; sem esta espera, o limite fixo dele acabava com a API subindo.
+ */
+export const waitForExportServer = (): Promise<boolean> =>
+  waitForServer(healthUrlFrom(getBaseUrl()));
+
 /** Web: o ZIP como Blob, pelo cliente de sempre. Conta inteira pode levar mais que 30 s. */
 export const fetchMyDataZip = async (): Promise<Blob> => {
   const response = await api.get<Blob>("/users/me/export", {
@@ -1885,16 +1939,30 @@ export const fetchMyDataZip = async (): Promise<Blob> => {
 /**
  * Exclui a conta de vez. Senha sempre; o código só com o segundo fator ligado.
  * 400 = senha ou código recusado, 409 = dono de casa com outros membros.
+ *
+ * <p>A resposta pode não chegar, e a conta já ter sido excluída. Por isso a
+ * marca vai para o disco ANTES do pedido, e só uma recusa definitiva a tira:
+ * enquanto ela existir, o 401 desta conta é lido como a confirmação que faltou
+ * (ver `settleGlobalRefusal`).
  */
 export const deleteMyAccount = async (
   password: string,
   code?: string,
 ): Promise<void> => {
-  await api.delete("/users/me", {
-    data: code ? { password, code } : { password },
-    // o servidor só responde depois de desfazer cada conexão bancária
-    timeout: 120000,
-  });
+  const { useAuthStore } = require("../store/authStore");
+  await useAuthStore.getState().markDeletionPending();
+  try {
+    await api.delete("/users/me", {
+      data: code ? { password, code } : { password },
+      // o servidor só responde depois de desfazer cada conexão bancária
+      timeout: 120000,
+    });
+  } catch (error) {
+    if (DELETION_REFUSED.has(getApiErrorStatus(error) ?? 0)) {
+      useAuthStore.getState().clearDeletionPending();
+    }
+    throw error;
+  }
 };
 
 // --- Usuário ---

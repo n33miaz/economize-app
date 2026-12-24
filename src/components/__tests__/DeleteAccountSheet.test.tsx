@@ -18,6 +18,7 @@ jest.mock("../../services/api", () => ({
   default: {},
   getMfaStatus: jest.fn(),
   deleteMyAccount: jest.fn(),
+  ACCOUNT_DELETED_MESSAGE: "Sua conta foi excluída.",
 }));
 
 jest.mock("expo-file-system", () => ({

@@ -9,7 +9,11 @@ import X from "lucide-react-native/dist/esm/icons/x";
 
 import { useTheme } from "../theme/ThemeProvider";
 import { SHEET_PADDING, SHEET_TITLE, radius, spacing } from "../theme/ds";
-import { deleteMyAccount, getMfaStatus } from "../services/api";
+import {
+  ACCOUNT_DELETED_MESSAGE,
+  deleteMyAccount,
+  getMfaStatus,
+} from "../services/api";
 import {
   UNCONFIRMED_WRITE_MESSAGE,
   describeSaveFailure,
@@ -35,7 +39,8 @@ interface DeleteAccountSheetProps {
  * celular emprestado também não.
  *
  * <p>Aceita a exclusão, `forgetDeletedAccount` apaga do aparelho o que era da
- * conta: ela não existe mais para voltar a nada.
+ * conta: ela não existe mais para voltar a nada. Quando a resposta não chega,
+ * quem faz isso é o próximo 401 da conta (`settleGlobalRefusal`).
  */
 export default function DeleteAccountSheet({
   visible,
@@ -81,7 +86,7 @@ export default function DeleteAccountSheet({
       Haptics.notificationAsync();
       onClose();
       await forgetDeletedAccount();
-      showToast("Sua conta foi excluída.", "success");
+      showToast(ACCOUNT_DELETED_MESSAGE, "success");
     } catch (error) {
       // 400 traz o motivo (senha, código) e 409 a regra da casa: o texto do
       // servidor é o que a pessoa precisa ler

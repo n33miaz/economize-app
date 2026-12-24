@@ -342,6 +342,24 @@ describe("Perfil — meus dados (LGPD)", () => {
     expect(useToastStore.getState().message).toMatch(frase);
   });
 
+  it.each([401, 426])(
+    "baixar meus dados: %i já foi tratado para o app todo, sem outro aviso",
+    async (status) => {
+      useToastStore.getState().reset();
+      mockBaixarDados.mockRejectedValue({ response: { status } });
+      const tela = montar();
+      const linha = await waitFor(() =>
+        tela.getByLabelText(/^Baixar meus dados/),
+      );
+
+      await act(async () => {
+        fireEvent.press(linha);
+      });
+
+      expect(useToastStore.getState().message).toBe("");
+    },
+  );
+
   it("excluir minha conta abre a confirmação forte, sem chamar o servidor", async () => {
     const tela = montar();
     const linha = await waitFor(() =>
