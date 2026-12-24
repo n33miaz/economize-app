@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   BackHandler,
   Platform,
@@ -8,7 +8,7 @@ import {
 } from "react-native";
 
 import { summarizeErrorForLog } from "../services/requestFailure";
-import { useConfirmStore } from "../store/confirmStore";
+import { useConfirmStore, type ConfirmOptions } from "../store/confirmStore";
 import { useTheme } from "../theme/ThemeProvider";
 import { radius, shadow, spacing } from "../theme/ds";
 
@@ -41,17 +41,34 @@ export default function ConfirmDialog() {
 
   const visible = request !== null;
 
+  // O pedido cuja ação está rodando. O `busy` só chega no próximo render; a
+  // segunda tecla chega antes
+  const runningRef = useRef<ConfirmOptions | null>(null);
+  const cancelRef = useRef<View>(null);
+  const backdropRef = useRef<View>(null);
+
+  // Cada pedido é respondido uma vez: vale enquanto é ele que está no store e
+  // a ação dele ainda não começou
+  const canAnswer = useCallback(
+    () =>
+      request !== null &&
+      runningRef.current !== request &&
+      useConfirmStore.getState().request === request,
+    [request],
+  );
+
   const handleCancel = useCallback(() => {
-    if (busy) return;
-    request?.onCancel?.();
+    if (!request || !canAnswer()) return;
+    request.onCancel?.();
     dismiss();
-  }, [busy, request, dismiss]);
+  }, [request, canAnswer, dismiss]);
 
   const handleConfirm = useCallback(async () => {
-    if (!request || busy) return;
+    if (!request || !canAnswer()) return;
     try {
       // onConfirm pode ser async (excluir categoria vai à API): trava os
       // botões até resolver para não disparar a ação duas vezes
+      runningRef.current = request;
       setBusy(true);
       await request.onConfirm();
     } catch (error) {
@@ -63,10 +80,15 @@ export default function ConfirmDialog() {
       // axios inteiro despejaria o Bearer e o corpo enviado no console
       console.error("Ação confirmada falhou:", summarizeErrorForLog(error));
     } finally {
-      setBusy(false);
-      dismiss();
+      // Outra pergunta pode ter tomado o lugar enquanto a ação rodava: ela
+      // não foi respondida, e a trava dela não é esta
+      if (runningRef.current === request) {
+        runningRef.current = null;
+        setBusy(false);
+      }
+      if (useConfirmStore.getState().request === request) dismiss();
     }
-  }, [request, busy, dismiss]);
+  }, [request, canAnswer, dismiss]);
 
   // O voltar do Android cancela. Era de graça enquanto isto era um `Modal`
   // (`onRequestClose`); sem ele, o voltar navegaria a tela de trás com um
@@ -80,20 +102,35 @@ export default function ConfirmDialog() {
     return () => inscricao.remove();
   }, [visible, handleCancel]);
 
-  // Esc cancela no navegador — no celular quem faz esse papel é o botão voltar
+  // Esc cancela no navegador — no celular quem faz esse papel é o botão voltar.
+  //
+  // Na captura, e sem deixar seguir: o foco continua no botão que abriu a
+  // pergunta, e o mesmo Enter o acionaria de novo. Por isso o Enter do botão
+  // focado DENTRO do diálogo também é resolvido aqui
   useEffect(() => {
     if (Platform.OS !== "web" || !visible) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") handleCancel();
-      if (event.key === "Enter") handleConfirm();
+      if (event.key !== "Escape" && event.key !== "Enter") return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      // Tecla segurada: é a que abriu a pergunta, e não uma resposta a ela
+      if (event.repeat) return;
+      // No react-native-web a ref é o próprio elemento
+      const focused = document.activeElement as unknown;
+      const onCancelButton =
+        focused !== null &&
+        (focused === cancelRef.current || focused === backdropRef.current);
+      if (event.key === "Escape" || onCancelButton) handleCancel();
+      else handleConfirm();
     };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
   }, [visible, handleCancel, handleConfirm]);
 
+  // A trava é do pedido, não do diálogo: outra pergunta nasce destravada
   useEffect(() => {
-    if (!visible) setBusy(false);
-  }, [visible]);
+    setBusy(request !== null && runningRef.current === request);
+  }, [request]);
 
   if (!request) return null;
 
@@ -123,6 +160,7 @@ export default function ConfirmDialog() {
       >
         {/* Toque fora cancela, mesmo contrato do sheet */}
         <TouchableOpacity
+          ref={backdropRef}
           style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
           activeOpacity={1}
           onPress={handleCancel}
@@ -177,6 +215,7 @@ export default function ConfirmDialog() {
             }}
           >
             <TouchableOpacity
+              ref={cancelRef}
               onPress={handleCancel}
               disabled={busy}
               activeOpacity={0.85}

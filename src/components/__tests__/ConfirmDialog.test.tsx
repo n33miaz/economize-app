@@ -125,4 +125,21 @@ describe("ConfirmDialog", () => {
     // Deixar o diálogo travado na tela depois de um erro prenderia o usuário
     await waitFor(() => expect(useConfirmStore.getState().request).toBeNull());
   });
+
+  it("pergunta feita pela própria ação continua aberta quando ela termina", async () => {
+    const { getByText } = render(<ConfirmDialog />);
+    act(() => {
+      askConfirm({
+        title: "Primeiro",
+        confirmLabel: "Sim",
+        onConfirm: () => askConfirm({ title: "Segundo", onConfirm: jest.fn() }),
+      });
+    });
+
+    await act(async () => {
+      fireEvent.press(getByText("Sim"));
+    });
+
+    expect(getByText("Segundo")).toBeTruthy();
+  });
 });
