@@ -15,6 +15,11 @@ jest.mock("../../services/arquivoLocal", () => ({
   lerInicioEmBase64: jest.fn(),
 }));
 
+let mockLiberado = true;
+jest.mock("../../components/BiometricGate", () => ({
+  useAppUnlocked: () => mockLiberado,
+}));
+
 /** Guarda o ouvinte registrado para poder disparar um `url` no meio do teste. */
 let ouvinteDeUrl: ((evento: { url: string }) => void) | null = null;
 const removerOuvinte = jest.fn();
@@ -37,6 +42,7 @@ describe("useArquivoRecebido", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     ouvinteDeUrl = null;
+    mockLiberado = true;
     Platform.OS = "android";
     useBankStore.setState({ arquivoRecebido: null });
   });
@@ -113,6 +119,26 @@ describe("useArquivoRecebido", () => {
 
     await act(async () => {
       rerender({ logado: true });
+    });
+
+    expect(navegador.navigate).toHaveBeenCalled();
+  });
+
+  it("trancado, não navega; destrancou, vai", async () => {
+    mockLiberado = false;
+    prepararLinking("content://baixados/42");
+
+    const { rerender } = renderHook(() => useArquivoRecebido(navegador, true));
+    await act(async () => {});
+
+    expect(useBankStore.getState().arquivoRecebido).toBe(
+      "content://baixados/42",
+    );
+    expect(navegador.navigate).not.toHaveBeenCalled();
+
+    mockLiberado = true;
+    await act(async () => {
+      rerender({});
     });
 
     expect(navegador.navigate).toHaveBeenCalled();

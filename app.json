@@ -19,6 +19,7 @@
     },
     "android": {
       "package": "com.n33miaz.economize",
+      "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0F0E0B"

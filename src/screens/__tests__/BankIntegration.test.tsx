@@ -1,6 +1,6 @@
 import React from "react";
 import { ScrollView, SectionList, StyleSheet } from "react-native";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import {
   SafeAreaProvider,
   type Metrics,
@@ -11,6 +11,8 @@ import { BOTTOM_BAR_HEIGHT, TabBarHeightContext } from "../../routes/tabBarHeigh
 import { spacing } from "../../theme/ds";
 import { useAccountsStore } from "../../store/accountsStore";
 import { useBankStore } from "../../store/bankStore";
+import { useAuthStore } from "../../store/authStore";
+import { useConfirmStore } from "../../store/confirmStore";
 import { useCategoriesStore } from "../../store/categoriesStore";
 import { useConnectorStore } from "../../store/connectorStore";
 import { useFamilyStore } from "../../store/familyStore";
@@ -137,6 +139,11 @@ function prepararStores() {
   usePreferencesStore.setState({ cycleAnchorDay: 1 } as never);
   usePlanStore.setState({ plan: "FREE", adsEnabled: true });
 }
+
+let mockLiberado = true;
+jest.mock("../../components/BiometricGate", () => ({
+  useAppUnlocked: () => mockLiberado,
+}));
 
 const montar = () =>
   render(
@@ -481,8 +488,28 @@ describe("Extrato", () => {
     await waitFor(() => expect(queryByText("Casa")).toBeNull());
   });
   describe("arquivo vindo de fora do app", () => {
-    it("entra sozinho, sem pedir confirmação", async () => {
-      const importar = jest.fn().mockResolvedValue({
+    let importar: jest.Mock;
+    let descartar: jest.Mock;
+
+    const pedido = () => useConfirmStore.getState().request;
+    const tela = () => (
+      <SafeAreaProvider initialMetrics={METRICAS}>
+        <BankIntegration />
+      </SafeAreaProvider>
+    );
+    const chegar = (uri: string | null) => {
+      useBankStore.setState({
+        arquivoRecebido: uri,
+        importarArquivoRecebido: importar,
+        descartarArquivoRecebido: descartar,
+      } as never);
+    };
+
+    beforeEach(() => {
+      mockLiberado = true;
+      useConfirmStore.getState().reset();
+      useAuthStore.setState({ token: "tok" });
+      importar = jest.fn().mockResolvedValue({
         transactionsImported: 2,
         suggested: 0,
         uncategorized: 0,
@@ -490,28 +517,109 @@ describe("Extrato", () => {
         duplicated: false,
         uploadId: "u1",
       });
-      useBankStore.setState({
-        arquivoRecebido: "content://baixados/42",
-        importarArquivoRecebido: importar,
-      } as never);
-
-      montar();
-
-      // Escolher "Abrir com › Economize!" JÁ é a confirmação: perguntar de novo
-      // depois do gesto só atrasaria quem acabou de decidir
-      await waitFor(() => expect(importar).toHaveBeenCalled());
+      descartar = jest.fn(() =>
+        useBankStore.setState({ arquivoRecebido: null }),
+      );
     });
 
-    it("sem arquivo parqueado, nada é enviado na abertura", async () => {
-      const importar = jest.fn();
-      useBankStore.setState({
-        arquivoRecebido: null,
-        importarArquivoRecebido: importar,
-      } as never);
+    it("pergunta antes de enviar, com o nome do arquivo", async () => {
+      chegar("file:///baixados/extrato-teste.ofx");
 
-      const { toJSON } = montar();
+      render(tela());
 
-      await waitFor(() => expect(toJSON()).toBeTruthy());
+      await waitFor(() =>
+        expect(pedido()?.title).toBe("Importar extrato-teste.ofx?"),
+      );
+      expect(importar).not.toHaveBeenCalled();
+    });
+
+    it("sem nome na URI, pergunta pelo arquivo recebido", async () => {
+      chegar("content://baixados/42");
+
+      render(tela());
+
+      await waitFor(() =>
+        expect(pedido()?.title).toBe("Importar o arquivo recebido?"),
+      );
+      expect(importar).not.toHaveBeenCalled();
+    });
+
+    it("confirmar envia uma vez só", async () => {
+      chegar("content://baixados/42");
+      const vista = render(tela());
+      const primeiro = pedido();
+      vista.rerender(tela());
+      expect(pedido()).toBe(primeiro);
+
+      await act(async () => {
+        await pedido()?.onConfirm();
+        useConfirmStore.getState().dismiss();
+      });
+
+      expect(importar).toHaveBeenCalledTimes(1);
+    });
+
+    it("cancelar descarta sem enviar", async () => {
+      chegar("content://baixados/42");
+      render(tela());
+
+      await act(async () => {
+        pedido()?.onCancel?.();
+        useConfirmStore.getState().dismiss();
+      });
+
+      expect(descartar).toHaveBeenCalledTimes(1);
+      expect(importar).not.toHaveBeenCalled();
+    });
+
+    it("trancado, não pergunta nem envia; destrancou, pergunta", async () => {
+      mockLiberado = false;
+      chegar("content://baixados/42");
+      const vista = render(tela());
+
+      expect(pedido()).toBeNull();
+      expect(importar).not.toHaveBeenCalled();
+
+      mockLiberado = true;
+      vista.rerender(tela());
+
+      expect(pedido()).not.toBeNull();
+    });
+
+    it("sem sessão, não pergunta", () => {
+      useAuthStore.setState({ token: null });
+      chegar("content://baixados/42");
+
+      render(tela());
+
+      expect(pedido()).toBeNull();
+      expect(importar).not.toHaveBeenCalled();
+    });
+
+    it("trancar com a pergunta aberta fecha sem descartar nem enviar", async () => {
+      chegar("content://baixados/42");
+      const vista = render(tela());
+      const antigo = pedido();
+      expect(antigo).not.toBeNull();
+
+      mockLiberado = false;
+      vista.rerender(tela());
+
+      expect(pedido()).toBeNull();
+      // Um toque que já estava a caminho não pode valer depois da tranca
+      await act(async () => {
+        await antigo?.onConfirm();
+      });
+      expect(importar).not.toHaveBeenCalled();
+      expect(descartar).not.toHaveBeenCalled();
+    });
+
+    it("sem arquivo parqueado, nada é perguntado nem enviado", () => {
+      chegar(null);
+
+      render(tela());
+
+      expect(pedido()).toBeNull();
       expect(importar).not.toHaveBeenCalled();
     });
   });
