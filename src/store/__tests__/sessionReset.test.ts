@@ -84,7 +84,7 @@ const KEPT_ON_DEVICE: Record<string, string[]> = {
 const DEVICE_STORE_FIELDS: Record<string, string[]> = {
   // `token` e `userName` são a sessão, e é o `logout()` que os apaga;
   // `lastUserKey` e `pendingDeletion` são resumos (não o e-mail) e sobrevivem
-  // de propósito
+  // de propósito; `signIns` é uma contagem, só em memória
   authStore: [
     "token",
     "userName",
@@ -93,6 +93,7 @@ const DEVICE_STORE_FIELDS: Record<string, string[]> = {
     "hasHydrated",
     "lastUserKey",
     "pendingDeletion",
+    "signIns",
   ],
   overlayStore: ["layers", "hostMounted"],
   serverStore: ["isWaking", "waitedSeconds"],

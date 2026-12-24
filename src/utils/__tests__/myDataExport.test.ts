@@ -200,7 +200,7 @@ describe("downloadMyData no aparelho", () => {
       mockToken = `h.${Buffer.from(
         JSON.stringify({ sub: "ana@example.com", exp }),
       ).toString("base64url")}.s`;
-      const conta = userKeyFromToken(mockToken);
+      const conta = { account: userKeyFromToken(mockToken)!, at: Date.now() };
       useAuthStore.setState({ token: mockToken, pendingDeletion: conta });
       useFavoritesStore.setState({ favorites: ["USD"] });
       useToastStore.getState().reset();
@@ -209,7 +209,7 @@ describe("downloadMyData no aparelho", () => {
       await expect(downloadMyData()).rejects.toBeTruthy();
 
       expect(useAuthStore.getState().token).toBeNull();
-      expect(useAuthStore.getState().pendingDeletion).toBe(
+      expect(useAuthStore.getState().pendingDeletion).toEqual(
         vencido ? conta : null,
       );
       expect(useFavoritesStore.getState().favorites).toEqual(

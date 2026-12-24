@@ -46,14 +46,22 @@ export async function discardFile(uri: string): Promise<void> {
   }
 }
 
-let cacheFolders = 0;
+/** Começo do nome de toda pasta de exportação no cache. */
+export const EXPORT_PREFIX = "economize-";
+
+/** As pastas que ESTA execução do app criou; as outras são de uma anterior. */
+const ownFolders = new Set<string>();
+
+export const isOwnExportFolder = (name: string): boolean =>
+  ownFolders.has(name);
 
 /**
  * Empresta a `use` um endereço no cache que nenhuma outra entrega tem, e apaga
  * só ele no fim, dê certo ou não: são dados financeiros da pessoa.
  *
  * <p>O que é único é a PASTA, e não o arquivo: o share sheet do iOS mostra e
- * salva o nome do próprio arquivo. O prefixo é o que `clearCachedFiles` procura.
+ * salva o nome do próprio arquivo. O prefixo é o que `cachedFiles` procura: se o
+ * app for fechado com a folha aberta, quem apaga a pasta é a abertura seguinte.
  */
 export async function withOwnCacheFile<T>(
   fileName: string,
@@ -61,7 +69,10 @@ export async function withOwnCacheFile<T>(
 ): Promise<T> {
   const cache = FileSystem.cacheDirectory;
   if (!cache) throw new Error("Sem pasta de cache neste ambiente.");
-  const pasta = `${cache}economize-${Date.now()}-${++cacheFolders}/`;
+  const nome = `${EXPORT_PREFIX}${Date.now()}-${ownFolders.size + 1}`;
+  // Anotada antes de existir: a limpeza da abertura nunca a vê sem dono
+  ownFolders.add(nome);
+  const pasta = `${cache}${nome}/`;
   try {
     await FileSystem.makeDirectoryAsync(pasta, { intermediates: true });
     return await use(`${pasta}${fileName}`);
