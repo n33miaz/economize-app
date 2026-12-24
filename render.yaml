@@ -6,7 +6,7 @@
 # a publicar a cada push.
 #
 # SÃO DOIS, e a diferença entre eles é o branch — e a API para onde apontam:
-#   economize-web          ← main      — fala com a API de produção
+#   economize-web          ← develop   — fala com a API de produção
 #   economize-web-homolog  ← homolog   — fala com a API de homologação
 #
 # Apontar homologação para a API de produção seria pior do que não ter homologação:
@@ -17,7 +17,10 @@ services:
     runtime: static
     # `--clear` não é zelo excessivo: a URL da API é inlinada em tempo de transform,
     # então um cache do Metro sobrevivente publica o bundle com a URL antiga
-    buildCommand: npm ci && npx expo export --platform web --output-dir dist --clear
+    #
+    # O comando mora no `package.json` (`build:web`) porque o CI roda o mesmo em
+    # cada PR: o que quebraria a publicação aparece antes do merge
+    buildCommand: npm ci && npm run build:web
     staticPublishPath: ./dist
     # Explícito de propósito: com dois sites no mesmo arquivo, o branch deixa
     # de ser detalhe e passa a ser a única coisa que os separa
