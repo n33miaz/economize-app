@@ -30,6 +30,11 @@ export interface DeviceFile {
   text?: string;
   /** ...ou um arquivo já baixado no cache do app (o ZIP, que é binário). */
   sourceUri?: string;
+  /**
+   * Conferido depois de cada passo no disco: lança quando o arquivo já não deve
+   * ser entregue, e o que tiver sido gravado na pasta escolhida é apagado.
+   */
+  ensureWanted?: () => void;
 }
 
 /** Apaga sem reclamar: a limpeza nunca pode esconder o resultado da entrega. */
@@ -38,6 +43,30 @@ export async function discardFile(uri: string): Promise<void> {
     await FileSystem.deleteAsync(uri, { idempotent: true });
   } catch {
     // o cache é do sistema, que o esvazia sozinho quando precisar
+  }
+}
+
+let cacheFolders = 0;
+
+/**
+ * Empresta a `use` um endereço no cache que nenhuma outra entrega tem, e apaga
+ * só ele no fim, dê certo ou não: são dados financeiros da pessoa.
+ *
+ * <p>O que é único é a PASTA, e não o arquivo: o share sheet do iOS mostra e
+ * salva o nome do próprio arquivo. O prefixo é o que `clearCachedFiles` procura.
+ */
+export async function withOwnCacheFile<T>(
+  fileName: string,
+  use: (uri: string) => Promise<T>,
+): Promise<T> {
+  const cache = FileSystem.cacheDirectory;
+  if (!cache) throw new Error("Sem pasta de cache neste ambiente.");
+  const pasta = `${cache}economize-${Date.now()}-${++cacheFolders}/`;
+  try {
+    await FileSystem.makeDirectoryAsync(pasta, { intermediates: true });
+    return await use(`${pasta}${fileName}`);
+  } finally {
+    await discardFile(pasta);
   }
 }
 
@@ -82,6 +111,7 @@ export async function saveFileOnDevice(file: DeviceFile): Promise<boolean> {
             encoding: FileSystem.EncodingType.Base64,
           })
         : undefined;
+    file.ensureWanted?.();
     // O SAF acrescenta a extensão pelo tipo: passar "x.json" viraria "x.json.json"
     const uri = await saf.createFileAsync(
       permissao.directoryUri,
@@ -96,25 +126,21 @@ export async function saveFileOnDevice(file: DeviceFile): Promise<boolean> {
       } else if (file.text !== undefined) {
         await FileSystem.writeAsStringAsync(uri, file.text);
       }
+      file.ensureWanted?.();
     } catch (error) {
       await discardCreatedFile(uri);
       throw error;
     }
     return true;
   }
-  let fileUri = file.sourceUri;
-  if (!fileUri) {
-    const pasta = FileSystem.cacheDirectory;
-    if (!pasta) throw new Error("Sem pasta de cache neste ambiente.");
-    fileUri = `${pasta}${file.fileName}`;
-    await FileSystem.writeAsStringAsync(fileUri, file.text ?? "");
-  }
-  try {
-    await Share.share({ title: file.fileName, url: fileUri });
-  } finally {
-    // O que foi escrito aqui sai daqui, compartilhado ou não: é o extrato da
-    // pessoa. Um `sourceUri` é de quem baixou, e quem baixou o apaga
-    if (!file.sourceUri) await discardFile(fileUri);
-  }
-  return true;
+  const share = async (url: string) => {
+    await Share.share({ title: file.fileName, url });
+    return true;
+  };
+  // Um `sourceUri` é de quem baixou, e quem baixou o apaga
+  if (file.sourceUri) return share(file.sourceUri);
+  return withOwnCacheFile(file.fileName, async (uri) => {
+    await FileSystem.writeAsStringAsync(uri, file.text ?? "");
+    return share(uri);
+  });
 }

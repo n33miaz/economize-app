@@ -43,7 +43,8 @@ export async function clearLocalData(): Promise<void> {
 }
 
 /**
- * A conta foi excluída no servidor: apaga daqui tudo o que era dela.
+ * A conta foi excluída no servidor, ou pode ter sido (exclusão sem resposta, e
+ * a sessão acabou): apaga daqui tudo o que era dela.
  *
  * <p>Vai além do logout, que guarda para a volta da pessoa a conversa com o
  * Nino, os favoritos e o segredo que dispensa o segundo fator: não há volta. E

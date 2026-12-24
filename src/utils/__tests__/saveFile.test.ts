@@ -5,6 +5,7 @@ import { saveFileOnDevice } from "../saveFile";
 
 jest.mock("expo-file-system", () => ({
   cacheDirectory: "file:///cache/",
+  makeDirectoryAsync: jest.fn().mockResolvedValue(undefined),
   writeAsStringAsync: jest.fn().mockResolvedValue(undefined),
   readAsStringAsync: jest.fn(),
   getInfoAsync: jest.fn().mockResolvedValue({ exists: true }),
@@ -24,7 +25,8 @@ const backup = {
   mimeType: "application/json",
   text: "{}",
 };
-const NO_CACHE = "file:///cache/economize-dados-2026-11-13.json";
+// A pasta é de cada entrega, e sai inteira com o arquivo
+const NO_CACHE = expect.stringMatching(/^file:\/\/\/cache\/economize-[^/]+\/$/);
 
 describe("saveFileOnDevice no iOS: o backup em texto não fica no cache", () => {
   beforeEach(() => {
@@ -50,6 +52,22 @@ describe("saveFileOnDevice no iOS: o backup em texto não fica no cache", () => 
       });
     },
   );
+
+  it("cada backup tem a própria pasta, e a pessoa vê o nome de sempre", async () => {
+    const compartilhar = jest
+      .spyOn(Share, "share")
+      .mockResolvedValue({ action: "sharedAction" } as never);
+    compartilhar.mockClear();
+
+    await saveFileOnDevice(backup);
+    await saveFileOnDevice(backup);
+
+    const [a, b] = compartilhar.mock.calls.map(
+      ([conteudo]) => (conteudo as { url: string }).url,
+    );
+    expect(a).not.toBe(b);
+    expect(a).toMatch(/\/economize-dados-2026-11-13\.json$/);
+  });
 
   it("apaga o arquivo também quando compartilhar falha", async () => {
     jest.spyOn(Share, "share").mockRejectedValue(new Error("falhou"));

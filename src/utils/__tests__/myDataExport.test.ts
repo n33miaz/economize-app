@@ -13,6 +13,8 @@ import { userKeyFromToken } from "../sessionIdentity";
 jest.mock("expo-file-system", () => ({
   cacheDirectory: "file:///cache/",
   downloadAsync: jest.fn(),
+  makeDirectoryAsync: jest.fn().mockResolvedValue(undefined),
+  getInfoAsync: jest.fn().mockResolvedValue({ exists: true }),
   deleteAsync: jest.fn().mockResolvedValue(undefined),
   readAsStringAsync: jest.fn().mockResolvedValue("UEsDBA=="),
   writeAsStringAsync: jest.fn().mockResolvedValue(undefined),
@@ -57,7 +59,11 @@ const original = Platform.OS;
 const plataforma = (os: string) =>
   Object.defineProperty(Platform, "OS", { value: os, configurable: true });
 
-const DESTINO = "file:///cache/economize-meus-dados-2026-11-13.zip";
+// A pasta é de cada download; o nome do arquivo é o que a pessoa vê
+const DESTINO = expect.stringMatching(
+  /^file:\/\/\/cache\/economize-[^/]+\/economize-meus-dados-2026-11-13\.zip$/,
+);
+const PASTA = expect.stringMatching(/^file:\/\/\/cache\/economize-[^/]+\/$/);
 
 describe("downloadMyData no aparelho", () => {
   afterEach(() => {
@@ -83,7 +89,7 @@ describe("downloadMyData no aparelho", () => {
     expect(compartilhar).toHaveBeenCalledWith(
       expect.objectContaining({ url: DESTINO }),
     );
-    expect(fs.deleteAsync).toHaveBeenCalledWith(DESTINO, { idempotent: true });
+    expect(fs.deleteAsync).toHaveBeenCalledWith(PASTA, { idempotent: true });
   });
 
   it("no Android grava o ZIP binário pelo SAF, em base64", async () => {
@@ -108,7 +114,7 @@ describe("downloadMyData no aparelho", () => {
       "UEsDBA==",
       { encoding: "base64" },
     );
-    expect(fs.deleteAsync).toHaveBeenCalledWith(DESTINO, { idempotent: true });
+    expect(fs.deleteAsync).toHaveBeenCalledWith(PASTA, { idempotent: true });
   });
 
   it("resposta que não é 200 vira erro com o status, e o cache é limpo", async () => {
@@ -130,7 +136,7 @@ describe("downloadMyData no aparelho", () => {
 
     await downloadMyData();
 
-    expect(fs.deleteAsync).toHaveBeenCalledWith(DESTINO, { idempotent: true });
+    expect(fs.deleteAsync).toHaveBeenCalledWith(PASTA, { idempotent: true });
   });
 
   it("no Android, desistir da pasta devolve false e limpa o cache", async () => {
@@ -142,7 +148,7 @@ describe("downloadMyData no aparelho", () => {
 
     await expect(downloadMyData()).resolves.toBe(false);
 
-    expect(fs.deleteAsync).toHaveBeenCalledWith(DESTINO, { idempotent: true });
+    expect(fs.deleteAsync).toHaveBeenCalledWith(PASTA, { idempotent: true });
   });
 
   it("download que não chega ao servidor é lido como falta de rede", async () => {
@@ -282,5 +288,151 @@ describe("downloadMyData no aparelho", () => {
       code: "ERR_NETWORK",
     });
     expect(fs.downloadAsync).not.toHaveBeenCalled();
+  });
+});
+
+describe("duas exportações nunca dividem um arquivo", () => {
+  /** Downloads que respondem quando o teste manda, e o disco que eles gravam. */
+  let soltar: ((status: number) => void)[];
+  let disco: Map<string, string>;
+  let compartilhados: (string | undefined)[];
+  const passo = () => new Promise((ok) => setTimeout(ok, 10));
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    plataforma("ios");
+    soltar = [];
+    disco = new Map();
+    compartilhados = [];
+    fs.downloadAsync.mockImplementation(async (_url, uri, { headers }) => {
+      const status = await new Promise<number>((ok) => soltar.push(ok));
+      disco.set(uri, `${status} ${headers.Authorization}`);
+      return { status };
+    });
+    // apagar a pasta leva o que há nela
+    fs.deleteAsync.mockImplementation(async (uri: string) => {
+      for (const nome of disco.keys()) {
+        if (nome.startsWith(uri)) disco.delete(nome);
+      }
+    });
+    jest.spyOn(Share, "share").mockImplementation((async (c: {
+      url: string;
+    }) => {
+      compartilhados.push(disco.get(c.url));
+      return { action: "sharedAction" };
+    }) as never);
+  });
+  afterEach(() => {
+    plataforma(original);
+    mockToken = "t";
+    fs.downloadAsync.mockReset();
+    fs.deleteAsync.mockReset().mockResolvedValue(undefined);
+    fs.readAsStringAsync.mockReset().mockResolvedValue("UEsDBA==");
+  });
+
+  it("segundo toque com o download em curso: nenhum pedido, e o primeiro chega inteiro", async () => {
+    const primeiro = downloadMyData();
+    await passo();
+    const segundo = downloadMyData().catch((e) => e);
+    await passo();
+    expect(fs.downloadAsync).toHaveBeenCalledTimes(1);
+    await expect(segundo).resolves.toBe(false);
+
+    soltar[0](200);
+    await expect(primeiro).resolves.toBe(true);
+    expect(compartilhados).toEqual(["200 Bearer t"]);
+    expect(disco.size).toBe(0);
+  });
+
+  it("terminada a primeira, a seguinte sai, com uma pasta só dela", async () => {
+    for (const i of [0, 1]) {
+      const pedido = downloadMyData();
+      await passo();
+      soltar[i](200);
+      await expect(pedido).resolves.toBe(true);
+    }
+    const [a, b] = fs.downloadAsync.mock.calls.map(([, uri]) => uri);
+    expect(a).not.toBe(b);
+  });
+
+  it("A sai durante o download e B exporta: cada arquivo é de quem o pediu", async () => {
+    mockToken = "de-a";
+    const deA = downloadMyData().catch((e) => e);
+    await passo();
+    mockToken = "de-b";
+    const deB = downloadMyData();
+    await passo();
+    expect(fs.downloadAsync).toHaveBeenCalledTimes(2);
+
+    // o de A termina primeiro: não leva o arquivo nem a trava de B
+    soltar[0](200);
+    await expect(deA).resolves.toMatchObject({ sessionEnded: true });
+    await expect(downloadMyData()).resolves.toBe(false);
+    expect(fs.downloadAsync).toHaveBeenCalledTimes(2);
+
+    soltar[1](200);
+    await expect(deB).resolves.toBe(true);
+    expect(compartilhados).toEqual(["200 Bearer de-b"]);
+    expect(disco.size).toBe(0);
+  });
+
+  it("falha do download de quem já saiu não vira aviso para quem entrou", async () => {
+    fs.downloadAsync.mockImplementation(async () => {
+      mockToken = "de-b";
+      throw new Error("Socket closed");
+    });
+    const pedido = downloadMyData().catch((e) => e);
+    await expect(pedido).resolves.toMatchObject({ sessionEnded: true });
+  });
+
+  it("sessão encerrada enquanto o servidor acorda: nada é baixado", async () => {
+    mockEspera.mockImplementationOnce(async () => {
+      mockToken = "de-b";
+      return true;
+    });
+    await expect(downloadMyData()).rejects.toMatchObject({
+      sessionEnded: true,
+    });
+    expect(fs.downloadAsync).not.toHaveBeenCalled();
+  });
+
+  describe("no Android, a sessão é conferida depois de cada passo no disco", () => {
+    const saf = fs.StorageAccessFramework;
+    beforeEach(() => {
+      plataforma("android");
+      fs.writeAsStringAsync.mockResolvedValue(undefined);
+      saf.requestDirectoryPermissionsAsync.mockResolvedValue({
+        granted: true,
+        directoryUri: "content://pasta",
+      });
+      saf.createFileAsync.mockResolvedValue("content://pasta/novo");
+    });
+
+    it("sessão encerrada durante a leitura: nada é criado na pasta escolhida", async () => {
+      fs.readAsStringAsync.mockImplementation(async () => {
+        mockToken = "de-b";
+        return "UEsDBA==";
+      });
+      const pedido = downloadMyData().catch((e) => e);
+      await passo();
+      soltar[0](200);
+
+      await expect(pedido).resolves.toMatchObject({ sessionEnded: true });
+      expect(saf.createFileAsync).not.toHaveBeenCalled();
+    });
+
+    it("sessão encerrada durante a gravação: o arquivo criado sai da pasta", async () => {
+      fs.writeAsStringAsync.mockImplementation(async () => {
+        mockToken = "de-b";
+      });
+      const pedido = downloadMyData().catch((e) => e);
+      await passo();
+      soltar[0](200);
+
+      await expect(pedido).resolves.toMatchObject({ sessionEnded: true });
+      expect(fs.deleteAsync).toHaveBeenCalledWith("content://pasta/novo", {
+        idempotent: true,
+      });
+    });
   });
 });

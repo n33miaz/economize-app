@@ -32,6 +32,7 @@ const mockSairDeTudo = logoutAllSessions as jest.MockedFunction<
 
 jest.mock("../../utils/myDataExport", () => ({
   downloadMyData: jest.fn(),
+  useMyDataExportRunning: () => false,
 }));
 
 const mockBaixarDados = downloadMyData as jest.MockedFunction<
@@ -280,25 +281,6 @@ describe("Perfil — meus dados (LGPD)", () => {
     useAuthStore.setState({ token: "t", userName: "Neemias" } as never);
     useToastStore.setState({ message: null } as never);
     mockBaixarDados.mockReset();
-  });
-
-  it("baixar meus dados: dois toques rápidos fazem UM download só", async () => {
-    let soltar!: (salvo: boolean) => void;
-    mockBaixarDados.mockReturnValue(
-      new Promise<boolean>((resolve) => {
-        soltar = resolve;
-      }),
-    );
-    const tela = montar();
-    const linha = await waitFor(() => tela.getByLabelText(/^Baixar meus dados/));
-
-    await act(async () => {
-      fireEvent.press(linha);
-      fireEvent.press(linha);
-      soltar(true);
-    });
-
-    expect(mockBaixarDados).toHaveBeenCalledTimes(1);
   });
 
   it("baixar meus dados: falha vira aviso e a sessão fica", async () => {

@@ -49,7 +49,7 @@ interface AuthState {
    * mesmo resumo do `lastUserKey`). O servidor exclui a conta e encerra as
    * sessões ANTES de responder: com a marca, o 401 dessa conta é lido como a
    * resposta que não chegou. Vai para o disco com o token, e sobrevive a
-   * fechar o app e ao logout.
+   * fechar o app e à sessão vencida; quem sai à mão a resolve no `logout`.
    */
   pendingDeletion: string | null;
   /** Grava a marca que `decideDeletion` mandou; resolve com ela no disco. */
@@ -72,7 +72,12 @@ interface AuthState {
    */
   renewSession: (token: string, userName: string) => void;
   register: (name: string, email: string, password: string) => Promise<void>;
-  logout: () => void;
+  /**
+   * Encerra a sessão. `"refused"` é só para a recusa do servidor, em que
+   * `decideDeletion` já disse o que fazer com a marca; sem ele, quem saiu foi a
+   * pessoa, e a marca da conta atual limpa o aparelho.
+   */
+  logout: (cause?: "refused") => void;
   clearError: () => void;
 }
 
@@ -153,7 +158,7 @@ const trackedStorage = {
 
 export const useAuthStore = create(
   persist<AuthState, [], [], PersistedAuth>(
-    (set) => ({
+    (set, get) => ({
       token: null,
       userName: null,
       isLoading: false,
@@ -300,7 +305,20 @@ export const useAuthStore = create(
         }
       },
 
-      logout: () => {
+      logout: (cause) => {
+        const { token, pendingDeletion } = get();
+        // Sair joga o token fora, e com ele o 401 que responderia pela exclusão
+        // sem resposta: o que ele faria é feito agora. A marca de outra conta
+        // não diz nada sobre esta. Import tardio: `localData` importa este store
+        if (
+          cause !== "refused" &&
+          pendingDeletion !== null &&
+          pendingDeletion === userKeyFromToken(token)
+        ) {
+          const { forgetDeletedAccount } = require("../utils/localData");
+          void forgetDeletedAccount();
+          return;
+        }
         // O token cai PRIMEIRO: é ele que faz o interceptor da API descartar
         // as respostas ainda em voo desta sessão, que de outro modo
         // repovoariam os stores logo depois de limpos

@@ -4,6 +4,7 @@
 import { AxiosError } from "axios";
 import type { InternalAxiosRequestConfig } from "axios";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as FileSystem from "expo-file-system";
 import * as SecureStore from "expo-secure-store";
 
 import { decideDeletion } from "../accountDeletion";
@@ -15,6 +16,12 @@ import { useFavoritesStore } from "../../store/favoritesStore";
 import { useToastStore } from "../../store/toastStore";
 import { readDeviceToken, saveDeviceToken } from "../../utils/deviceIdentity";
 import { userKeyFromToken } from "../../utils/sessionIdentity";
+
+jest.mock("expo-file-system", () => ({
+  cacheDirectory: "file:///cache/",
+  readDirectoryAsync: jest.fn().mockResolvedValue(["economize-1", "fonte.ttf"]),
+  deleteAsync: jest.fn().mockResolvedValue(undefined),
+}));
 
 jest.mock("../../store/serverStore", () => ({
   healthUrlFrom: (url: string) => url,
@@ -409,7 +416,7 @@ describe("exclusão da conta sem resposta", () => {
     respostas["delete /users/me"] = "timeout";
     respostas["post /auth/login"] = 200;
     await deleteMyAccount("senha").catch(() => {});
-    useAuthStore.getState().logout();
+    useAuthStore.getState().logout("refused");
     expect(marca()).toBe(CHAVE_ANA);
 
     await useAuthStore.getState().login("ana@example.com", "senha");
@@ -422,7 +429,7 @@ describe("exclusão da conta sem resposta", () => {
     respostas["delete /users/me"] = "timeout";
     respostas["post /auth/login"] = 401;
     await deleteMyAccount("senha").catch(() => {});
-    useAuthStore.getState().logout();
+    useAuthStore.getState().logout("refused");
 
     await useAuthStore.getState().login("ana@example.com", "x").catch(() => {});
 
@@ -433,7 +440,7 @@ describe("exclusão da conta sem resposta", () => {
   it("a marca de uma conta não toca nos dados de outra", async () => {
     respostas["delete /users/me"] = "timeout";
     await deleteMyAccount("senha").catch(() => {});
-    useAuthStore.getState().logout();
+    useAuthStore.getState().logout("refused");
     useAuthStore.getState().completeLogin(BIA, "Bia");
     useFavoritesStore.setState({ favorites: ["EUR"] });
     (AsyncStorage.removeItem as jest.Mock).mockClear();
@@ -445,5 +452,64 @@ describe("exclusão da conta sem resposta", () => {
     expect(useAuthStore.getState().lastUserKey).toBe(userKeyFromToken(BIA));
     expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
     expect(aviso()).toMatch(/sessão expirou/);
+  });
+
+  describe("sair à mão", () => {
+    const arrumarAparelho = async () => {
+      await saveDeviceToken("aparelho-conhecido");
+      useAiStore.setState({
+        messages: [{ id: "1", text: "oi, Nino", isUser: true, timestamp: 1 }],
+      });
+      (SecureStore.deleteItemAsync as jest.Mock).mockClear();
+      (FileSystem.deleteAsync as jest.Mock).mockClear();
+    };
+    const conversa = () => useAiStore.getState().messages.map((m) => m.text);
+    const passo = () => new Promise((ok) => setTimeout(ok, 10));
+
+    it("com a marca da conta atual: limpa o aparelho como na exclusão confirmada", async () => {
+      await arrumarAparelho();
+      respostas["delete /users/me"] = "timeout";
+      await deleteMyAccount("senha").catch(() => {});
+
+      useAuthStore.getState().logout();
+      await passo();
+
+      expect(useAuthStore.getState()).toMatchObject({
+        token: null,
+        lastUserKey: null,
+        pendingDeletion: null,
+      });
+      expect(noDisco().pendingDeletion).toBeNull();
+      expect(conversa()).not.toContain("oi, Nino");
+      expect(favoritos()).toEqual([]);
+      expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith(
+        "_economize_device_token",
+      );
+      expect(FileSystem.deleteAsync).toHaveBeenCalledWith(
+        "file:///cache/economize-1",
+        { idempotent: true },
+      );
+    });
+
+    it.each([
+      ["com a marca de outra conta", userKeyFromToken(BIA)],
+      ["sem marca", null],
+    ])("%s: é uma saída comum, e a marca fica", async (_, antes) => {
+      await arrumarAparelho();
+      useAuthStore.setState({ pendingDeletion: antes });
+
+      useAuthStore.getState().logout();
+      await passo();
+
+      expect(useAuthStore.getState()).toMatchObject({
+        token: null,
+        lastUserKey: CHAVE_ANA,
+        pendingDeletion: antes,
+      });
+      expect(conversa()).toEqual(["oi, Nino"]);
+      expect(favoritos()).toEqual(["USD"]);
+      expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
+      expect(FileSystem.deleteAsync).not.toHaveBeenCalled();
+    });
   });
 });

@@ -230,7 +230,7 @@ export function settleGlobalRefusal(
   }
 
   void auth.setPendingDeletion(mark);
-  auth.logout();
+  auth.logout("refused");
   showToast(failure.message, "warning");
   return error;
 }

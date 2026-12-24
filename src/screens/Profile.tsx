@@ -81,7 +81,7 @@ import PremiumOfferSheet from "../components/PremiumOfferSheet";
 import { APP_ROUTES } from "../routes/routeNames";
 import CycleAnchorSheet from "../components/CycleAnchorSheet";
 import DeleteAccountSheet from "../components/DeleteAccountSheet";
-import { downloadMyData } from "../utils/myDataExport";
+import { downloadMyData, useMyDataExportRunning } from "../utils/myDataExport";
 import SectionTitle from "../components/SectionTitle";
 import SegmentedControl from "../components/SegmentedControl";
 import {
@@ -381,19 +381,16 @@ export default function Profile() {
     });
   };
 
-  // "Baixar meus dados" (LGPD). Trava por ref: o estado só chega no próximo
-  // render, e dois toques rápidos baixariam a conta inteira duas vezes
-  const downloadingRef = useRef(false);
-  const [downloadingData, setDownloadingData] = useState(false);
+  // "Baixar meus dados" (LGPD). A trava mora no download, que continua quando
+  // esta tela fecha: reaberta, ela mostra o que está em curso
+  const downloadingData = useMyDataExportRunning();
   const [deleteSheetOpen, setDeleteSheetOpen] = useState(false);
 
   const handleDownloadMyData = async () => {
-    if (downloadingRef.current) return;
-    downloadingRef.current = true;
-    setDownloadingData(true);
     try {
       const salvo = await downloadMyData();
-      // Desistir da pasta não é erro: sem toast vermelho, sem vibração
+      // Desistir da pasta, ou já haver uma em curso, não é erro: sem toast
+      // vermelho, sem vibração
       if (!salvo) return;
       if (Platform.OS === "web") {
         showToast("Arquivo gerado — confira seus downloads.", "success");
@@ -431,9 +428,6 @@ export default function Profile() {
         );
         if (mensagem) showToast(mensagem, "error");
       }
-    } finally {
-      downloadingRef.current = false;
-      setDownloadingData(false);
     }
   };
 
