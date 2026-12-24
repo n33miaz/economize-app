@@ -18,6 +18,17 @@ dinheiro.** A mesma base em React Native e Expo gera o app Android e o site.
 
 **Estado:** em uso e em desenvolvimento ativo. No iPhone, abra o site no Safari e use "Adicionar à Tela de Início".
 
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/demo-dark.svg">
+  <img width="800" alt="Resumo do mês ao lado de três transações, confirmadas uma a uma na revisão de categorias" src=".github/assets/demo-light.svg">
+</picture>
+
+<sub>Desenho da revisão de categorias, com valores fictícios.</sub>
+
+</div>
+
 ## Telas
 
 <table>
