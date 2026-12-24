@@ -114,9 +114,11 @@ Num aparelho físico, troque `localhost` pelo IP do computador na rede.
 npx tsc --noEmit
 npm run lint
 npm test -- --coverage
+npm run build:web
 ```
 
-Os três rodam no CI, que exige cobertura mínima. O teste de ponta a ponta (`e2e/run.sh`) precisa de Docker, JDK 17 e do
+Os quatro rodam no CI, que exige cobertura mínima. O último gera o site em `dist/` com o mesmo comando da publicação, e
+o pull request que quebra o site fica vermelho. O teste de ponta a ponta (`e2e/run.sh`) precisa de Docker, JDK 17 e do
 repositório da API ao lado, e roda por pedido.
 
 ## Contribuir e segurança
