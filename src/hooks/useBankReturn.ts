@@ -1,6 +1,5 @@
 import React from "react";
 import { Linking, Platform } from "react-native";
-import { create } from "zustand";
 import { useAppUnlocked } from "../components/BiometricGate";
 import {
   navigateToStatement,
@@ -8,12 +7,18 @@ import {
 } from "../routes/navigateToStatement";
 import { useAuthStore } from "../store/authStore";
 import {
+  resumoDoEndereco,
+  useBankReturnStore,
+  type RetornoDoBanco,
+} from "../store/bankReturnStore";
+import {
   parseConnectReturn,
   useConnectorStore,
   type FinishConnectResult,
 } from "../store/connectorStore";
 import { useOpeningStore } from "../store/openingStore";
 import { useToastStore } from "../store/toastStore";
+import { useVersionStore } from "../store/versionStore";
 import {
   jaTratado,
   lembrarTratado,
@@ -22,12 +27,6 @@ import {
   RETORNO_COM_ERRO,
 } from "../utils/bankReturnLog";
 import * as Haptics from "../utils/haptics";
-
-type Retorno = ({ itemId: string } | { erro: string }) & {
-  marca: string;
-  /** O endereço de onde ele saiu. */
-  url: string;
-};
 
 /**
  * A falha que ainda pode dar certo diz o que fazer. No aparelho a página do
@@ -40,47 +39,13 @@ const tenteDeNovo = () =>
     ? "Conecte de novo pelo Extrato em instantes."
     : 'Volte à página do banco e toque em "Voltar ao aplicativo".');
 
-interface VisitaState {
-  /** O retorno lido e ainda não tratado. */
-  retorno: Retorno | null;
-  /**
-   * De quem é o retorno à espera: a última pessoa com sessão neste aparelho
-   * quando ele chegou. `undefined` é "ainda não se sabe".
-   */
-  dono: string | null | undefined;
-  /**
-   * O último endereço inicial lido neste processo. É comparado, e não só
-   * marcado como lido: o Android pode destruir a tela e manter o processo, e
-   * o link seguinte chega como um endereço inicial novo.
-   */
-  aberturaLida: string | null;
-  /** Os retornos sendo tratados agora: a repetição de um deles não faz nada. */
-  emCurso: string[];
-  /** A conexão foi registrada e falta levar a pessoa ao Extrato. */
-  conectado: boolean;
-}
-
-/**
- * O que se sabe do retorno nesta visita. Mora fora do componente porque as
- * rotas podem ser remontadas (a troca de senha obrigatória faz isso), e fora
- * do connectorStore porque aquele é zerado em toda entrada — e o retorno que
- * chegou sem sessão tem justamente de atravessar o login.
- */
-export const useBankReturnVisit = create<VisitaState>(() => ({
-  retorno: null,
-  dono: undefined,
-  aberturaLida: null,
-  emCurso: [],
-  conectado: false,
-}));
-
 /** Guarda o retorno, se a URL for um. Diz se era. */
 function receber(url: string | null | undefined): boolean {
   const lido = parseConnectReturn(url);
   if (!url || !lido) return false;
   // Fechar o widget não é erro: nada a fazer nem a dizer
   if ("cancelado" in lido) return true;
-  useBankReturnVisit.setState({
+  useBankReturnStore.setState({
     retorno: { ...lido, marca: marcaDoLink(url), url },
     dono: undefined,
   });
@@ -91,13 +56,16 @@ function receber(url: string | null | undefined): boolean {
  * Devolve à espera um retorno que não chegou a ser registrado. Só com dono
  * conhecido, para a próxima entrada decidir; um retorno mais novo prevalece.
  */
-function devolver(retorno: Retorno, dono: string | null): void {
-  if (dono === null || useBankReturnVisit.getState().retorno) return;
-  useBankReturnVisit.setState({ retorno, dono });
+function devolver(retorno: RetornoDoBanco, dono: string | null): void {
+  if (dono === null || useBankReturnStore.getState().retorno) return;
+  useBankReturnStore.setState({ retorno, dono });
 }
 
 /** O endereço sem o retorno: sai o fragmento e a marca, fica o resto. */
-function semRetorno(pathname: string, search: string): string {
+function semRetorno(caminho: string, search: string): string {
+  // Com duas barras no começo, o navegador lê o caminho como outro site e
+  // recusa a troca do endereço com uma exceção
+  const pathname = caminho.replace(/^\/+/, "/");
   const query = new URLSearchParams(search);
   if (!query.has(MARCA_DA_CONEXAO)) return pathname + search;
   query.delete(MARCA_DA_CONEXAO);
@@ -105,40 +73,50 @@ function semRetorno(pathname: string, search: string): string {
   return resto ? `${pathname}?${resto}` : pathname;
 }
 
-async function concluir(retorno: Retorno): Promise<void> {
+async function concluir(retorno: RetornoDoBanco): Promise<void> {
   const { marca, url } = retorno;
   const id = "itemId" in retorno ? retorno.itemId : RETORNO_COM_ERRO;
   const chave = `${marca}:${id}`;
-  if (useBankReturnVisit.getState().emCurso.includes(chave)) return;
+  if (useBankReturnStore.getState().emCurso.includes(chave)) return;
   const { lastUserKey: quemPediu } = useAuthStore.getState();
-  useBankReturnVisit.setState((s) => ({ emCurso: [...s.emCurso, chave] }));
+  useBankReturnStore.setState((s) => ({ emCurso: [...s.emCurso, chave] }));
   let resultado: FinishConnectResult | null;
+  let esquecido = false;
   try {
     resultado = await tratar(retorno, id);
   } finally {
+    // Os dados foram apagados, ou outra pessoa entrou, durante o registro
+    esquecido = !useBankReturnStore.getState().emCurso.includes(chave);
     // Antes de devolver à espera: de lá ele pode ser tratado de novo na hora
-    useBankReturnVisit.setState((s) => ({
+    useBankReturnStore.setState((s) => ({
       emCurso: s.emCurso.filter((c) => c !== chave),
     }));
   }
-  if (!resultado) return;
+  if (!resultado || esquecido) return;
   if (resultado.caso === "sessaoEncerrada") {
     devolver(retorno, quemPediu);
     return;
   }
   if (
     resultado.caso === "tentarDeNovo" &&
-    useBankReturnVisit.getState().aberturaLida === url
+    useBankReturnStore.getState().aberturaLida === resumoDoEndereco(url)
   ) {
     // Se a tela for recriada pelo mesmo link, ele tem de ser lido outra vez
-    useBankReturnVisit.setState({ aberturaLida: null });
+    useBankReturnStore.setState({ aberturaLida: null });
   }
   // O registro leva o tempo da rede: quem saiu nesse meio-tempo não recebe
   // aviso nem é levado a tela nenhuma
   const { token, lastUserKey } = useAuthStore.getState();
   if (!token || lastUserKey !== quemPediu) return;
+  // Com a tela de atualização no lugar do app (426), só ela fala
+  if (
+    resultado.caso === "tentarDeNovo" &&
+    useVersionStore.getState().status === "upgrade-required"
+  ) {
+    return;
+  }
   if (resultado.caso === "conectado") {
-    useBankReturnVisit.setState({ conectado: true });
+    useBankReturnStore.setState({ conectado: true });
     return;
   }
   useToastStore
@@ -155,7 +133,7 @@ async function concluir(retorno: Retorno): Promise<void> {
  * link ainda conclui a conexão.
  */
 async function tratar(
-  retorno: Retorno,
+  retorno: RetornoDoBanco,
   id: string,
 ): Promise<FinishConnectResult | null> {
   const { marca } = retorno;
@@ -193,11 +171,11 @@ export function useBankReturn(
   navegador: StatementNavigator,
   pronto: boolean,
 ): void {
-  const retorno = useBankReturnVisit((s) => s.retorno);
+  const retorno = useBankReturnStore((s) => s.retorno);
   const hidratado = useAuthStore((s) => s.hasHydrated);
   const temSessao = useAuthStore((s) => Boolean(s.token));
   const pessoa = useAuthStore((s) => s.lastUserKey);
-  const conectado = useBankReturnVisit((s) => s.conectado);
+  const conectado = useBankReturnStore((s) => s.conectado);
   const cortinaSaiu = useOpeningStore((s) => s.done);
   const liberado = useAppUnlocked();
 
@@ -227,8 +205,10 @@ export function useBankReturn(
     Linking.getInitialURL()
       .then((url) => {
         // O mesmo endereço é a mesma abertura: remontar as rotas não o relê
-        if (!url || url === useBankReturnVisit.getState().aberturaLida) return;
-        useBankReturnVisit.setState({ aberturaLida: url });
+        if (!url) return;
+        const resumo = resumoDoEndereco(url);
+        if (resumo === useBankReturnStore.getState().aberturaLida) return;
+        useBankReturnStore.setState({ aberturaLida: resumo });
         if (!chegouAgora) receber(url);
       })
       .catch(() => {
@@ -239,13 +219,13 @@ export function useBankReturn(
 
   React.useEffect(() => {
     if (!retorno || !hidratado) return;
-    if (useBankReturnVisit.getState().dono === undefined) {
-      useBankReturnVisit.setState({ dono: pessoa });
+    if (useBankReturnStore.getState().dono === undefined) {
+      useBankReturnStore.setState({ dono: pessoa });
     }
     if (!temSessao || !liberado || !pronto) return;
-    const { dono } = useBankReturnVisit.getState();
+    const { dono } = useBankReturnStore.getState();
     // Consumido ANTES de tratar: só volta à espera se a sessão tiver vencido
-    useBankReturnVisit.setState({ retorno: null, dono: undefined });
+    useBankReturnStore.setState({ retorno: null, dono: undefined });
     // A conexão é de quem a autorizou. Se quem entrou é outra pessoa, ela não
     // pode aparecer na conta errada
     if (dono !== null && dono !== pessoa) return;
@@ -257,7 +237,9 @@ export function useBankReturn(
     if (temSessao) {
       // A pilha é remontada quando a cortina de abertura sai, e a aba interna
       // escolhida antes disso se perde: o registro não espera, a ida espera
-      if (!cortinaSaiu) return;
+      // O mesmo vale para as rotas remontadas no meio do registro: antes de o
+      // container ficar pronto, o `navigate` não leva a lugar nenhum
+      if (!cortinaSaiu || !pronto) return;
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       navigateToStatement(navegador);
       useToastStore
@@ -268,6 +250,6 @@ export function useBankReturn(
         );
     }
     // Sem sessão, quem conectou já saiu: não sobra aviso para quem entrar
-    useBankReturnVisit.setState({ conectado: false });
-  }, [conectado, temSessao, cortinaSaiu, navegador]);
+    useBankReturnStore.setState({ conectado: false });
+  }, [conectado, temSessao, cortinaSaiu, pronto, navegador]);
 }

@@ -11,11 +11,11 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-import { useBankReturnVisit } from "../hooks/useBankReturn";
 import Routes from "../routes";
 import api from "../services/api";
 import { useAccountsStore } from "../store/accountsStore";
 import { useAuthStore } from "../store/authStore";
+import { useBankReturnStore } from "../store/bankReturnStore";
 import { useBankStore } from "../store/bankStore";
 import { useCategoriesStore } from "../store/categoriesStore";
 import {
@@ -24,6 +24,8 @@ import {
 } from "../store/connectorStore";
 import { useOpeningStore } from "../store/openingStore";
 import { useToastStore } from "../store/toastStore";
+import { useVersionStore } from "../store/versionStore";
+import { clearLocalData } from "../utils/localData";
 import { userKeyFromToken } from "../utils/sessionIdentity";
 
 const mockFocada = { atual: "" };
@@ -98,11 +100,11 @@ function comUrlInicial(url: string | null) {
 }
 
 /** O navegador na raiz do site, com o retorno no endereço. */
-function noSite(hash: string, search = "") {
+function noSite(hash: string, search = "", pathname = "/") {
   Platform.OS = "web";
   const location = {
     origin: "https://site.test",
-    pathname: "/",
+    pathname,
     search,
     hash,
     get href() {
@@ -113,6 +115,10 @@ function noSite(hash: string, search = "") {
   janela.history = {
     state: null,
     replaceState: jest.fn((_estado: unknown, _titulo: string, url: string) => {
+      // Como o navegador: endereço de outra origem é recusado com exceção
+      if (new URL(url, location.href).origin !== location.origin) {
+        throw new Error("SecurityError");
+      }
       location.hash = url.includes("#") ? url.slice(url.indexOf("#")) : "";
     }),
   };
@@ -156,7 +162,7 @@ async function assentar() {
 
 /** O que uma carga nova da página, ou um processo novo, esquece. */
 function esquecerVisita() {
-  useBankReturnVisit.setState(useBankReturnVisit.getInitialState(), true);
+  useBankReturnStore.setState(useBankReturnStore.getInitialState(), true);
 }
 
 /** O disco do aparelho, que atravessa um processo novo. */
@@ -259,6 +265,7 @@ beforeEach(() => {
     lastUserKey: null,
   });
   useOpeningStore.setState({ done: true });
+  useVersionStore.setState(useVersionStore.getInitialState(), true);
   dublarStores();
 });
 
@@ -361,6 +368,18 @@ describe("retorno da conexão bancária na raiz do app", () => {
 
     expect(finishConnect).not.toHaveBeenCalled();
     expect(mockFocada.atual).toBe("Principal");
+  });
+
+  it("num aparelho que ninguém usou, a primeira pessoa a entrar conclui", async () => {
+    useAuthStore.setState({ token: null, lastUserKey: null });
+    noSite("#item=conexao-1");
+    abrir();
+    await assentar();
+
+    entrar("pessoa");
+    await assentar();
+
+    expect(finishConnect).toHaveBeenCalledTimes(1);
   });
 
   it("trancado, espera; destrancou, conclui", async () => {
@@ -645,7 +664,6 @@ describe("retorno da conexão bancária na raiz do app", () => {
       ["503", 503],
       ["429", 429],
       ["408", 408],
-      ["426", 426],
       ["sem rede", SEM_REDE],
     ])("conclui no segundo toque depois de %s", async (_nome, falha) => {
       comDisco();
@@ -667,6 +685,35 @@ describe("retorno da conexão bancária na raiz do app", () => {
       // Agora sim houve resposta final
       await chegar(LINK);
       expect(enviados).toEqual(["x", "x"]);
+    });
+
+    it("com o app a atualizar, só a tela de atualização fala", async () => {
+      comDisco();
+      const enviados = comRede(async (vez) => (vez === 1 ? 426 : 200));
+      await processoNovo(null);
+
+      await chegar(LINK);
+      expect(enviados).toEqual(["x"]);
+      expect(useVersionStore.getState().status).toBe("upgrade-required");
+      expect(showToast).not.toHaveBeenCalled();
+
+      // O app atualizado é um processo novo, e o mesmo link ainda conclui
+      act(() =>
+        useVersionStore.setState(useVersionStore.getInitialState(), true),
+      );
+      await chegar(LINK);
+      expect(enviados).toEqual(["x", "x"]);
+      expect(vezesDita(SUCESSO)).toBe(1);
+    });
+
+    it("no site, que não tem tela de atualização, o 426 é explicado", async () => {
+      comRede(async () => 426);
+      noSite("#item=x", "?conexao=1000");
+
+      abrir();
+      await assentar();
+
+      expect(vezesDita(TENTE_NO_SITE)).toBe(1);
     });
 
     it("conclui também quando a tela é recriada depois da falha", async () => {
@@ -791,6 +838,103 @@ describe("retorno da conexão bancária na raiz do app", () => {
     segunda.unmount();
     abrir();
     await assentar();
+    expect(finishConnect).toHaveBeenCalledTimes(1);
+  });
+
+  it("limpa o endereço que começa com duas barras", async () => {
+    noSite("#item=x", "?origem=teste&conexao=1000", "//conta/banco");
+
+    abrir();
+    await assentar();
+
+    expect(finishConnect).toHaveBeenCalledWith("x");
+    expect(
+      (janela.history as { replaceState: jest.Mock }).replaceState,
+    ).toHaveBeenCalledWith(null, "", "/conta/banco?origem=teste");
+  });
+
+  it("telas remontadas durante o registro abrem o Extrato uma vez", async () => {
+    let terminar: (resultado: FinishConnectResult) => void = () => {};
+    finishConnect.mockReturnValue(
+      new Promise<FinishConnectResult>((resolve) => {
+        terminar = resolve;
+      }),
+    );
+    comUrlInicial("economize:///#item=x");
+    const primeira = abrir();
+    await assentar();
+
+    // A troca de senha obrigatória tira as rotas da tela e as devolve depois
+    primeira.unmount();
+    await act(async () => terminar({ caso: "conectado" }));
+    expect(showToast).not.toHaveBeenCalled();
+    mockFocada.atual = "";
+    const segunda = abrir();
+    await assentar();
+    expect(mockFocada.atual).toBe("Extrato");
+    expect(vezesDita(SUCESSO)).toBe(1);
+
+    // Usado: remontar de novo não leva a pessoa outra vez
+    segunda.unmount();
+    abrir();
+    await assentar();
+    expect(mockFocada.atual).toBe("Principal");
+    expect(vezesDita(SUCESSO)).toBe(1);
+    expect(finishConnect).toHaveBeenCalledTimes(1);
+  });
+
+  describe("apagar os dados locais", () => {
+    const LINK = "economize:///?conexao=1000#item=conexao-secreta";
+    const memoria = () => JSON.stringify(useBankReturnStore.getState());
+
+    it("esquece o endereço do retorno, sem relê-lo por outra pessoa", async () => {
+      const primeira = await processoNovo(LINK);
+      expect(finishConnect).toHaveBeenCalledTimes(1);
+
+      await act(async () => clearLocalData());
+      expect(memoria()).not.toContain("conexao-secreta");
+
+      // O sistema ainda devolve o mesmo endereço inicial
+      primeira.unmount();
+      entrar("outra");
+      abrir();
+      await assentar();
+      expect(finishConnect).toHaveBeenCalledTimes(1);
+    });
+
+    it("não traz de volta o retorno que estava sendo registrado", async () => {
+      useAuthStore.setState({
+        lastUserKey: userKeyFromToken(tokenDe("pessoa")),
+      });
+      let responder: (status: number) => void = () => {};
+      comRede(
+        () =>
+          new Promise<number>((resolve) => {
+            responder = resolve;
+          }),
+      );
+      await processoNovo(LINK);
+
+      await act(async () => clearLocalData());
+      await act(async () => responder(401));
+      await assentar();
+
+      expect(memoria()).not.toContain("conexao-secreta");
+    });
+  });
+
+  it("a troca de senha na mesma sessão mantém o retorno à espera", async () => {
+    mockLiberado = false;
+    await processoNovo("economize:///#item=x");
+    expect(finishConnect).not.toHaveBeenCalled();
+
+    act(() =>
+      useAuthStore.getState().renewSession(`${tokenDe("pessoa")}2`, "Pessoa"),
+    );
+    mockLiberado = true;
+    abrir();
+    await assentar();
+
     expect(finishConnect).toHaveBeenCalledTimes(1);
   });
 });

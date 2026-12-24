@@ -144,6 +144,12 @@ export const SESSION_RESETS: Record<string, SessionReset> = {
 export const PERSONAL_RESETS: Record<string, SessionReset> = {
   // A conversa com o Nino cita gastos e saldos, e fica no disco sem prazo
   aiStore: { load: () => require("./aiStore").useAiStore },
+  // O retorno da conexão bancária à espera de sessão. Atravessa a saída e o
+  // login da mesma pessoa, que é quem o conclui; o porquê está no store
+  bankReturnStore: {
+    load: () => require("./bankReturnStore").useBankReturnStore,
+    method: "resetDeOutraPessoa",
+  },
   // Os ativos que a pessoa acompanha
   favoritesStore: { load: () => require("./favoritesStore").useFavoritesStore },
   // SÓ os retratos dos favoritos. Cotação é pública e fica
