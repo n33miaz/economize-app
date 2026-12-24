@@ -3145,8 +3145,8 @@ export const getMfaStatus = async (): Promise<MfaStatus> => {
 };
 
 /** Gera um segredo novo. Repetir antes de confirmar TROCA o anterior. */
-export const startMfaSetup = async (): Promise<MfaSetup> => {
-  const response = await api.post<MfaSetup>("/mfa/setup");
+export const startMfaSetup = async (password: string): Promise<MfaSetup> => {
+  const response = await api.post<MfaSetup>("/mfa/setup", { password });
   return response.data;
 };
 
@@ -3159,8 +3159,12 @@ export const activateMfa = async (code: string): Promise<string[]> => {
 };
 
 /** Novo lote; o anterior deixa de valer por inteiro. */
-export const rotateMfaRecoveryCodes = async (): Promise<string[]> => {
-  const response = await api.post<{ codes: string[] }>("/mfa/recovery-codes");
+export const rotateMfaRecoveryCodes = async (
+  password: string,
+): Promise<string[]> => {
+  const response = await api.post<{ codes: string[] }>("/mfa/recovery-codes", {
+    password,
+  });
   return response.data.codes;
 };
 

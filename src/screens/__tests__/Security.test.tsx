@@ -7,6 +7,7 @@ import {
 
 import Security from "../Security";
 import * as api from "../../services/api";
+import { useAuthStore } from "../../store/authStore";
 import { useConfirmStore } from "../../store/confirmStore";
 import { useToastStore } from "../../store/toastStore";
 
@@ -56,6 +57,21 @@ const montar = () =>
       <Security />
     </SafeAreaProvider>,
   );
+
+/** O cadastro pede a senha antes de falar com o servidor. */
+const pedirCadastro = (tela: ReturnType<typeof montar>, senha = SENHA) => {
+  fireEvent.press(tela.getByLabelText("Ativar verificação em duas etapas"));
+  fireEvent.changeText(tela.getByLabelText("Sua senha"), senha);
+  fireEvent.press(tela.getByLabelText("Continuar cadastro"));
+};
+
+const pedirCodigos = (tela: ReturnType<typeof montar>, senha = SENHA) => {
+  fireEvent.press(tela.getByLabelText("Gerar novos códigos de recuperação"));
+  fireEvent.changeText(tela.getByLabelText("Sua senha"), senha);
+  fireEvent.press(tela.getByLabelText("Gerar novos códigos"));
+};
+
+const SENHA = "senha-de-teste";
 
 const DESLIGADO = {
   enabled: false,
@@ -112,10 +128,11 @@ describe("Security", () => {
       otpauthUri: "otpauth://totp/Economize%21:ana%40x.com?secret=JBSWY3DPEHPK3PXP",
     });
 
-    const { getByLabelText, getByText } = montar();
+    const tela = montar();
+    const { getByLabelText, getByText } = tela;
     await waitFor(() => expect(getByText("Desligada")).toBeTruthy());
 
-    fireEvent.press(getByLabelText("Ativar verificação em duas etapas"));
+    pedirCadastro(tela);
 
     await waitFor(() => expect(getByText("JBSWY3DPEHPK3PXP")).toBeTruthy());
     // o cartão de estado continua dizendo "Desligada": o fator só passa a
@@ -131,9 +148,10 @@ describe("Security", () => {
       otpauthUri: "otpauth://totp/x",
     });
 
-    const { getByLabelText, getByText } = montar();
+    const tela = montar();
+    const { getByLabelText, getByText } = tela;
     await waitFor(() => expect(getByText("Desligada")).toBeTruthy());
-    fireEvent.press(getByLabelText("Ativar verificação em duas etapas"));
+    pedirCadastro(tela);
     await waitFor(() => expect(getByLabelText("Código de 6 dígitos")).toBeTruthy());
 
     fireEvent.changeText(getByLabelText("Código de 6 dígitos"), "123");
@@ -152,9 +170,10 @@ describe("Security", () => {
     });
     mocked.activateMfa.mockResolvedValue(["AAAA111111", "BBBB222222"]);
 
-    const { getByLabelText, getByText } = montar();
+    const tela = montar();
+    const { getByLabelText, getByText } = tela;
     await waitFor(() => expect(getByText("Desligada")).toBeTruthy());
-    fireEvent.press(getByLabelText("Ativar verificação em duas etapas"));
+    pedirCadastro(tela);
     await waitFor(() => expect(getByLabelText("Código de 6 dígitos")).toBeTruthy());
 
     fireEvent.changeText(getByLabelText("Código de 6 dígitos"), "123456");
@@ -174,9 +193,10 @@ describe("Security", () => {
     });
     mocked.activateMfa.mockRejectedValue(new Error("400"));
 
-    const { getByLabelText, getByText } = montar();
+    const tela = montar();
+    const { getByLabelText, getByText } = tela;
     await waitFor(() => expect(getByText("Desligada")).toBeTruthy());
-    fireEvent.press(getByLabelText("Ativar verificação em duas etapas"));
+    pedirCadastro(tela);
     await waitFor(() => expect(getByLabelText("Código de 6 dígitos")).toBeTruthy());
 
     fireEvent.changeText(getByLabelText("Código de 6 dígitos"), "000000");
@@ -236,40 +256,159 @@ describe("Security", () => {
     await waitFor(() => expect(getByText("Desligada")).toBeTruthy());
   });
 
-  it("gerar novos códigos pede confirmação e só então substitui o lote", async () => {
+  it("ativar pede a senha antes de chamar o servidor, e a envia", async () => {
+    mocked.getMfaStatus.mockResolvedValue(DESLIGADO);
+    mocked.startMfaSetup.mockResolvedValue({
+      secret: "JBSWY3DPEHPK3PXP",
+      otpauthUri: "otpauth://totp/x",
+    });
+
+    const tela = montar();
+    await waitFor(() => expect(tela.getByText("Desligada")).toBeTruthy());
+    fireEvent.press(tela.getByLabelText("Ativar verificação em duas etapas"));
+
+    expect(tela.getByLabelText("Sua senha").props.autoFocus).toBe(true);
+    expect(mocked.startMfaSetup).not.toHaveBeenCalled();
+
+    fireEvent.changeText(tela.getByLabelText("Sua senha"), SENHA);
+    fireEvent.press(tela.getByLabelText("Continuar cadastro"));
+
+    await waitFor(() => expect(tela.getByText("JBSWY3DPEHPK3PXP")).toBeTruthy());
+    expect(mocked.startMfaSetup).toHaveBeenCalledWith(SENHA);
+    expect(tela.queryByLabelText("Sua senha")).toBeNull();
+
+    // Desistir do cadastro volta ao começo, e não ao formulário da senha
+    fireEvent.press(tela.getByLabelText("Cancelar cadastro"));
+    expect(tela.queryByLabelText("Sua senha")).toBeNull();
+  });
+
+  it("gerar novos códigos avisa que os de hoje morrem e envia a senha", async () => {
     mocked.getMfaStatus.mockResolvedValue(LIGADO);
     mocked.rotateMfaRecoveryCodes.mockResolvedValue(["ZZZZ999999"]);
 
-    const { getByLabelText, getByText } = montar();
-    await waitFor(() => expect(getByText("Ativada")).toBeTruthy());
-
-    fireEvent.press(getByLabelText("Gerar novos códigos de recuperação"));
+    const tela = montar();
+    await waitFor(() => expect(tela.getByText("Ativada")).toBeTruthy());
+    fireEvent.press(tela.getByLabelText("Gerar novos códigos de recuperação"));
 
     // O lote guardado morre na hora: nunca em um toque só
-    expect(useConfirmStore.getState().request).not.toBeNull();
+    expect(tela.getByText(/deixam de valer na hora/)).toBeTruthy();
     expect(mocked.rotateMfaRecoveryCodes).not.toHaveBeenCalled();
+    // Um campo de senha por vez: o de desligar sai enquanto este está aberto
+    expect(tela.getAllByLabelText("Sua senha")).toHaveLength(1);
+    expect(tela.getByLabelText("Sua senha").props.autoFocus).toBe(true);
 
-    await useConfirmStore.getState().request!.onConfirm();
+    fireEvent.changeText(tela.getByLabelText("Sua senha"), SENHA);
+    fireEvent.press(tela.getByLabelText("Gerar novos códigos"));
 
-    await waitFor(() => expect(getByText("ZZZZ999999")).toBeTruthy());
+    await waitFor(() => expect(tela.getByText("ZZZZ999999")).toBeTruthy());
+    expect(mocked.rotateMfaRecoveryCodes).toHaveBeenCalledWith(SENHA);
+    await waitFor(() =>
+      expect(tela.getByLabelText("Sua senha").props.value).toBe(""),
+    );
+  });
+
+  it.each([
+    ["cadastro", DESLIGADO, "Ativar verificação em duas etapas"],
+    ["códigos novos", LIGADO, "Gerar novos códigos de recuperação"],
+  ])("cancelar %s não chama o servidor e esquece a senha", async (_, estado, abrir) => {
+    mocked.getMfaStatus.mockResolvedValue(estado);
+    const tela = montar();
+    await waitFor(() => expect(tela.getByLabelText(abrir)).toBeTruthy());
+
+    fireEvent.press(tela.getByLabelText(abrir));
+    fireEvent.changeText(tela.getByLabelText("Sua senha"), SENHA);
+    fireEvent.press(tela.getByLabelText("Cancelar"));
+    fireEvent.press(tela.getByLabelText(abrir));
+
+    expect(tela.getByLabelText("Sua senha").props.value).toBe("");
+    expect(mocked.startMfaSetup).not.toHaveBeenCalled();
+    expect(mocked.rotateMfaRecoveryCodes).not.toHaveBeenCalled();
+  });
+
+  describe("com o cliente HTTP de verdade", () => {
+    const real = jest.requireActual<typeof api>("../../services/api");
+    const adaptadorOriginal = real.default.defaults.adapter;
+    const adaptador = jest.fn();
+
+    beforeEach(() => {
+      adaptador.mockReset();
+      real.default.defaults.adapter = adaptador;
+      mocked.startMfaSetup.mockImplementation(real.startMfaSetup);
+      mocked.rotateMfaRecoveryCodes.mockImplementation(
+        real.rotateMfaRecoveryCodes,
+      );
+      useAuthStore.setState({ token: "sessao-de-teste" });
+    });
+
+    afterEach(() => {
+      real.default.defaults.adapter = adaptadorOriginal;
+      mocked.startMfaSetup.mockReset();
+      mocked.rotateMfaRecoveryCodes.mockReset();
+      useAuthStore.setState({ token: null });
+    });
+
+    it.each([
+      ["/mfa/setup", DESLIGADO, "Desligada", pedirCadastro],
+      ["/mfa/recovery-codes", LIGADO, "Ativada", pedirCodigos],
+    ])(
+      "%s leva a senha no corpo; o 400 fica no formulário e mantém a sessão",
+      async (url, estado, cartao, pedir) => {
+        mocked.getMfaStatus.mockResolvedValue(estado);
+        adaptador.mockImplementation((config) =>
+          Promise.reject(
+            Object.assign(new Error("400"), {
+              isAxiosError: true,
+              config,
+              response: {
+                status: 400,
+                data: { detail: "A senha não confere." },
+                headers: {},
+                config,
+              },
+            }),
+          ),
+        );
+        const tela = montar();
+        await waitFor(() => expect(tela.getByText(cartao)).toBeTruthy());
+
+        pedir(tela);
+
+        await waitFor(() =>
+          expect(tela.getByText("A senha não confere.")).toBeTruthy(),
+        );
+        expect(adaptador).toHaveBeenCalledTimes(1);
+        const pedido = adaptador.mock.calls[0][0];
+        expect(pedido).toMatchObject({ method: "post", url });
+        expect(JSON.parse(pedido.data)).toEqual({ password: SENHA });
+        expect(tela.getByLabelText("Sua senha").props.value).toBe("");
+        expect(useAuthStore.getState().token).toBe("sessao-de-teste");
+      },
+    );
   });
 
   async function desligarFalhando(erro: unknown) {
     mocked.getMfaStatus.mockResolvedValue(LIGADO);
     mocked.disableMfa.mockRejectedValue(erro);
 
-    const { getByLabelText, getByText } = montar();
+    const tela = montar();
+    const { getByLabelText, getByText } = tela;
     await waitFor(() => expect(getByText("Ativada")).toBeTruthy());
     fireEvent.changeText(getByLabelText("Sua senha"), "senha-da-ana");
     fireEvent.press(getByLabelText("Desligar verificação em duas etapas"));
     await useConfirmStore.getState().request!.onConfirm();
+    return tela;
   }
 
   it("senha recusada pelo servidor diz 'Senha incorreta.'", async () => {
-    await desligarFalhando({ response: { status: 400, data: {} } });
+    const tela = await desligarFalhando({
+      response: { status: 400, data: {} },
+    });
 
     await waitFor(() =>
       expect(showToastSpy).toHaveBeenCalledWith("Senha incorreta.", "error"),
+    );
+    await waitFor(() =>
+      expect(tela.getByLabelText("Sua senha").props.value).toBe(""),
     );
   });
 
