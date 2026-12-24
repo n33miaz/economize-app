@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" role="img" aria-labelledby="t d">
+<title id="t">Economize!</title>
+<desc id="d">Sete barras, uma por dia da semana, crescem até perto de um teto.</desc>
+<style>.s{font-family:'Segoe UI',system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif}.m{font-family:ui-monospace,SFMono-Regular,'Cascadia Mono',Consolas,'Liberation Mono',Menlo,monospace}.b{transform-box:fill-box;transform-origin:50% 50%}.u{transform-box:fill-box;transform-origin:50% 100%}@keyframes a1{0%{transform:none}3%{transform:none}8%{transform:scaleY(.12)}11%{transform:scaleY(.12)}20%{transform:none}100%{transform:none}}.a1{animation:a1 12s ease-in-out infinite;}@keyframes a2{0%{transform:none}3%{transform:none}8%{transform:scaleY(.12)}11%{transform:scaleY(.12)}20%{transform:none}100%{transform:none}}.a2{animation:a2 12s ease-in-out 0.7s infinite;}@keyframes a3{0%{transform:none}3%{transform:none}8%{transform:scaleY(.12)}11%{transform:scaleY(.12)}20%{transform:none}100%{transform:none}}.a3{animation:a3 12s ease-in-out 1.4s infinite;}@keyframes a4{0%{transform:none}3%{transform:none}8%{transform:scaleY(.12)}11%{transform:scaleY(.12)}20%{transform:none}100%{transform:none}}.a4{animation:a4 12s ease-in-out 2.1s infinite;}@keyframes a5{0%{transform:none}3%{transform:none}8%{transform:scaleY(.12)}11%{transform:scaleY(.12)}20%{transform:none}100%{transform:none}}.a5{animation:a5 12s ease-in-out 2.8s infinite;}@keyframes a6{0%{transform:none}3%{transform:none}8%{transform:scaleY(.12)}11%{transform:scaleY(.12)}20%{transform:none}100%{transform:none}}.a6{animation:a6 12s ease-in-out 3.5s infinite;}@keyframes a7{0%{transform:none}3%{transform:none}8%{transform:scaleY(.12)}11%{transform:scaleY(.12)}20%{transform:none}100%{transform:none}}.a7{animation:a7 12s ease-in-out 4.2s infinite;}@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>
+<defs><radialGradient id="g" cx="1" cy="0" r="1"><stop offset="0" stop-color="#8A6410" stop-opacity=".22"/><stop offset="1" stop-color="#8A6410" stop-opacity="0"/></radialGradient></defs>
+<rect x="1" y="1" width="1278" height="318" rx="24" fill="#ffffff"/>
+<rect x="1" y="1" width="1278" height="318" rx="24" fill="url(#g)" stroke="#d0d7de" stroke-width="2"/>
+<rect x="64" y="48" width="76" height="76" rx="18" fill="#8A6410" fill-opacity=".14"/>
+<rect x="64" y="48" width="76" height="76" rx="18" fill="none" stroke="#8A6410" stroke-width="2" stroke-opacity=".5"/>
+<g transform="translate(78 62)">
+<circle cx="24" cy="24" r="18" fill="none" stroke="#8A6410" stroke-width="4.500"/>
+<path d="M15 28l6-6 5 4 7-9" fill="none" stroke="#8A6410" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="62" y="208" class="s" font-size="72" font-weight="700" fill="#1f2328" letter-spacing="-1.5">Economize!</text>
+<text x="64" y="260" class="s" font-size="35" fill="#55606b">Entenda para onde foi o dinheiro</text>
+<path d="M784 100H1216" fill="none" stroke="#8A6410" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 11" stroke-opacity=".7"/>
+<text x="1216" y="86" class="s" font-size="24" font-weight="700" text-anchor="end" fill="#684c0c">teto</text>
+<rect x="784" y="186" width="48" height="52" rx="10" fill="#8A6410" class="u a1" fill-opacity="0.42"/>
+<text x="808" y="272" class="s" font-size="24" font-weight="600" text-anchor="middle" fill="#55606b">D</text>
+<rect x="848" y="152" width="48" height="86" rx="10" fill="#8A6410" class="u a2" fill-opacity="0.42"/>
+<text x="872" y="272" class="s" font-size="24" font-weight="600" text-anchor="middle" fill="#55606b">S</text>
+<rect x="912" y="198" width="48" height="40" rx="10" fill="#8A6410" class="u a3" fill-opacity="0.42"/>
+<text x="936" y="272" class="s" font-size="24" font-weight="600" text-anchor="middle" fill="#55606b">T</text>
+<rect x="976" y="112" width="48" height="126" rx="10" fill="#8A6410" class="u a4"/>
+<text x="1000" y="272" class="s" font-size="24" font-weight="600" text-anchor="middle" fill="#55606b">Q</text>
+<rect x="1040" y="168" width="48" height="70" rx="10" fill="#8A6410" class="u a5" fill-opacity="0.42"/>
+<text x="1064" y="272" class="s" font-size="24" font-weight="600" text-anchor="middle" fill="#55606b">Q</text>
+<rect x="1104" y="134" width="48" height="104" rx="10" fill="#8A6410" class="u a6" fill-opacity="0.42"/>
+<text x="1128" y="272" class="s" font-size="24" font-weight="600" text-anchor="middle" fill="#55606b">S</text>
+<rect x="1168" y="206" width="48" height="32" rx="10" fill="#8A6410" class="u a7" fill-opacity="0.42"/>
+<text x="1192" y="272" class="s" font-size="24" font-weight="600" text-anchor="middle" fill="#55606b">S</text>
+</svg>
