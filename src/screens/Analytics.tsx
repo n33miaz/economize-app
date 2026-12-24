@@ -1228,6 +1228,7 @@ export default function Analytics() {
   // guarda a resposta por alguns minutos e a troca de mês não pede de novo
   const commitments = useCommitmentsStore((s) => s.panel);
   const fetchCommitments = useCommitmentsStore((s) => s.fetchCommitments);
+  const invalidateCommitments = useCommitmentsStore((s) => s.invalidate);
 
   // O recorte que a visão pessoal está lendo, na mesma gramática que a casa
   // usa — é ele que o painel de tetos recebe, para o limite mensal ser
@@ -1498,9 +1499,11 @@ export default function Analytics() {
                 esta para os próximos meses e contra a renda */}
             <CommitmentsPanel
               panel={commitments}
-              onRegisterIncome={() =>
-                navigation.navigate(APP_ROUTES.renda as never)
-              }
+              onRegisterIncome={() => {
+                // Na volta, o foco busca de novo já com a renda nova
+                invalidateCommitments();
+                navigation.navigate(APP_ROUTES.renda as never);
+              }}
             />
 
             <BlockGrid columns={columns}>

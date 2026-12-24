@@ -3,10 +3,18 @@ import { Text, TouchableOpacity, View } from "react-native";
 import TriangleAlert from "lucide-react-native/dist/esm/icons/triangle-alert";
 
 import { useTheme } from "../theme/ThemeProvider";
+import { usePreferencesStore } from "../store/preferencesStore";
 import { radius, spacing } from "../theme/ds";
 import { formatBRL, formatPercent } from "../utils/money";
-import { formatMonthLabel } from "../utils/cycleWindow";
+import { formatMonthLabel, formatMonthLongLabel } from "../utils/cycleWindow";
 import type { CommitmentsPanel as Panel } from "../services/api";
+
+/**
+ * Inteiro quando é inteiro, uma casa quando não é (a precisão do servidor):
+ * arredondar 40,4% para "40%" ao lado de "passa de 40%" seria contradição.
+ */
+const percentual = (value: number) =>
+  formatPercent(value, { decimals: Number.isInteger(value) ? 0 : 1 });
 
 /**
  * Parcelas e compromissos dos próximos meses, contra a renda.
@@ -30,21 +38,29 @@ export default function CommitmentsPanel({
   onRegisterIncome: () => void;
 }) {
   const t = useTheme();
+  // A mesma chave de privacidade da Home: esconde os valores em reais, na tela
+  // e no leitor de tela. Percentual e barra ficam: são proporção, não valor
+  const hideBalance = usePreferencesStore((s) => s.hideBalance);
 
   // Sem compromisso nenhum o bloco não aparece, pela mesma razão de
   // "Dívidas do período": R$ 0,00 em todos os meses não informa nada
   if (!panel || panel.months.every((m) => m.total <= 0)) return null;
 
   const semRenda = panel.income.amount == null;
-  const limite = formatPercent(panel.thresholdPct, { decimals: 0 });
+  const fontesSemValor = panel.income.ignoredSources;
+  // Fonte confirmada sem valor não é falta de cadastro: pedir para cadastrar
+  // de novo levaria a pessoa a duplicar a renda
+  const acaoRenda = fontesSemValor > 0 ? "Revisar renda" : "Cadastrar renda";
+  const limite = percentual(panel.thresholdPct);
   const mesesAcima = panel.months.filter((m) => m.aboveThreshold).length;
+  const origemRenda =
+    panel.income.origin === "MEASURED" ? "medida no extrato" : "cadastrada";
   const maior = Math.max(...panel.months.map((m) => m.total), 1);
 
   return (
     <View style={{ marginHorizontal: spacing[5], marginBottom: spacing[5] }}>
       <Text
         accessibilityRole="header"
-        numberOfLines={1}
         style={{
           color: t.text.tertiary,
           fontSize: 11,
@@ -107,17 +123,19 @@ export default function CommitmentsPanel({
             <Text
               style={{ flex: 1, color: t.text.secondary, fontSize: 12, lineHeight: 18 }}
             >
-              Sem renda cadastrada, não dá para dizer quanto isso pesa.
+              {fontesSemValor > 0
+                ? "Sua renda cadastrada está sem valor, então não dá para dizer quanto isso pesa."
+                : "Sem renda cadastrada, não dá para dizer quanto isso pesa."}
             </Text>
             <TouchableOpacity
               onPress={onRegisterIncome}
               accessibilityRole="button"
-              accessibilityLabel="Cadastrar renda"
+              accessibilityLabel={acaoRenda}
               activeOpacity={0.7}
-              style={{ minHeight: 36, justifyContent: "center", marginLeft: spacing[2] }}
+              style={{ minHeight: 44, justifyContent: "center", marginLeft: spacing[2] }}
             >
               <Text style={{ color: t.accent.neon, fontSize: 12, fontWeight: "700" }}>
-                Cadastrar renda
+                {acaoRenda}
               </Text>
             </TouchableOpacity>
           </View>
@@ -131,15 +149,16 @@ export default function CommitmentsPanel({
               <View
                 key={mes.month}
                 accessible
-                accessibilityLabel={`${rotulo}: ${formatBRL(mes.total)}${
+                accessibilityLabel={`${formatMonthLongLabel(mes.month)}${
+                  mes.partial ? ", restante" : ""
+                }: ${hideBalance ? "valor oculto" : formatBRL(mes.total)}${
                   mes.shareOfIncome != null
-                    ? `, ${formatPercent(mes.shareOfIncome, { decimals: 0 })} da renda`
+                    ? `, ${percentual(mes.shareOfIncome)} da renda`
                     : ""
-                }`}
+                }${mes.aboveThreshold ? `, acima da referência de ${limite}` : ""}`}
               >
                 <View style={{ flexDirection: "row", alignItems: "center" }}>
                   <Text
-                    numberOfLines={1}
                     style={{ flex: 1, color: t.text.primary, fontSize: 13, fontWeight: "600" }}
                   >
                     {rotulo}
@@ -152,12 +171,13 @@ export default function CommitmentsPanel({
                       fontVariant: ["tabular-nums"],
                     }}
                   >
-                    {formatBRL(mes.total)}
+                    {hideBalance ? "•••" : formatBRL(mes.total)}
                   </Text>
                   {mes.shareOfIncome != null && (
                     <Text
                       style={{
-                        width: 48,
+                        minWidth: 48,
+                        marginLeft: spacing[1],
                         textAlign: "right",
                         color: mes.aboveThreshold ? t.semantic.danger : t.text.tertiary,
                         fontSize: 12,
@@ -165,7 +185,7 @@ export default function CommitmentsPanel({
                         fontVariant: ["tabular-nums"],
                       }}
                     >
-                      {formatPercent(mes.shareOfIncome, { decimals: 0 })}
+                      {percentual(mes.shareOfIncome)}
                     </Text>
                   )}
                 </View>
@@ -197,12 +217,26 @@ export default function CommitmentsPanel({
 
         {!semRenda && (
           <Text
-            numberOfLines={1}
+            accessibilityLabel={
+              hideBalance ? `Renda com valor oculto, ${origemRenda}` : undefined
+            }
             style={{ color: t.text.tertiary, fontSize: 11, marginTop: spacing[3] }}
           >
-            {`Renda de ${formatBRL(panel.income.amount ?? 0)} · ${
-              panel.income.origin === "MEASURED" ? "medida no extrato" : "cadastrada"
-            }`}
+            {`Renda de ${
+              hideBalance ? "•••••" : formatBRL(panel.income.amount ?? 0)
+            } · ${origemRenda}`}
+          </Text>
+        )}
+
+        {!semRenda && fontesSemValor > 0 && (
+          <Text
+            style={{ color: t.text.secondary, fontSize: 11, marginTop: spacing[1] }}
+          >
+            {`${
+              fontesSemValor === 1
+                ? "1 fonte de renda sem valor ficou"
+                : `${fontesSemValor} fontes de renda sem valor ficaram`
+            } de fora: o percentual não conta toda a sua renda.`}
           </Text>
         )}
       </View>

@@ -21,6 +21,11 @@ interface CommitmentsState {
   error: string | null;
 
   fetchCommitments: (force?: boolean) => Promise<void>;
+  /**
+   * Vence a resposta guardada sem apagá-la: a próxima busca vai ao servidor.
+   * Chamado quando a pessoa vai mexer na renda, que é metade da conta.
+   */
+  invalidate: () => void;
   /** Zera tudo. Chamado no fim da sessão. */
   reset: () => void;
 }
@@ -36,6 +41,8 @@ const emptyState = () => ({
 /** Parcelas e compromissos dos próximos meses contra a renda. */
 export const useCommitmentsStore = create<CommitmentsState>((set, get) => ({
   ...emptyState(),
+
+  invalidate: () => set({ fetchedAt: null }),
 
   reset: () => set(emptyState()),
 
