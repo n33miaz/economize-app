@@ -5,9 +5,9 @@
 // sabe que o Render terminou de publicar o build NOVO, e não está servindo o velho.
 //
 // Por que no `postinstall`: o buildCommand do Render é
-// `npm ci && npx expo export ...` e o `npm ci` roda o postinstall do projeto.
+// `npm ci && npm run build:web` e o `npm ci` roda o postinstall do projeto.
 // Pendurar aqui dispensa mexer no buildCommand (que só muda no painel se o
-// blueprint for sincronizado). O `expo export` copia public/ para dist/.
+// blueprint for sincronizado). O `build:web` copia public/ para dist/.
 //
 // O Render expõe RENDER_GIT_COMMIT também no build de site estático. Fora dele
 // (máquina local, esteira) o valor é "local". O arquivo é gerado, não versionado

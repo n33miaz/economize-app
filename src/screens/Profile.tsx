@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Platform,
   ScrollView,
   Switch,
   Text,
@@ -30,6 +31,8 @@ import Glasses from "lucide-react-native/dist/esm/icons/glasses";
 import Tags from "lucide-react-native/dist/esm/icons/tags";
 import Target from "lucide-react-native/dist/esm/icons/target";
 import Clock from "lucide-react-native/dist/esm/icons/clock";
+import Download from "lucide-react-native/dist/esm/icons/download";
+import UserX from "lucide-react-native/dist/esm/icons/user-x";
 import TrendingUp from "lucide-react-native/dist/esm/icons/trending-up";
 import Users from "lucide-react-native/dist/esm/icons/users";
 import X from "lucide-react-native/dist/esm/icons/x";
@@ -56,7 +59,11 @@ import {
 } from "../store/preferencesStore";
 import { useToastStore } from "../store/toastStore";
 import { getApiErrorStatus, logoutAllSessions } from "../services/api";
-import { describeSaveFailure } from "../services/requestFailure";
+import {
+  FAILURE_MESSAGES,
+  describeRequestFailure,
+  describeSaveFailure,
+} from "../services/requestFailure";
 import { usePremiumOffer } from "../hooks/usePremiumOffer";
 import * as Haptics from "../utils/haptics";
 import {
@@ -73,6 +80,8 @@ import ActionRow from "../components/ActionRow";
 import PremiumOfferSheet from "../components/PremiumOfferSheet";
 import { APP_ROUTES } from "../routes/routeNames";
 import CycleAnchorSheet from "../components/CycleAnchorSheet";
+import DeleteAccountSheet from "../components/DeleteAccountSheet";
+import { downloadMyData, useMyDataExportRunning } from "../utils/myDataExport";
 import SectionTitle from "../components/SectionTitle";
 import SegmentedControl from "../components/SegmentedControl";
 import {
@@ -370,6 +379,56 @@ export default function Profile() {
       destructive: true,
       onConfirm: () => logout(),
     });
+  };
+
+  // "Baixar meus dados" (LGPD). A trava mora no download, que continua quando
+  // esta tela fecha: reaberta, ela mostra o que está em curso
+  const downloadingData = useMyDataExportRunning();
+  const [deleteSheetOpen, setDeleteSheetOpen] = useState(false);
+
+  const handleDownloadMyData = async () => {
+    try {
+      const salvo = await downloadMyData();
+      // Desistir da pasta, ou já haver uma em curso, não é erro: sem toast
+      // vermelho, sem vibração
+      if (!salvo) return;
+      if (Platform.OS === "web") {
+        showToast("Arquivo gerado — confira seus downloads.", "success");
+      } else if (Platform.OS === "android") {
+        showToast("Arquivo salvo na pasta escolhida.", "success");
+      }
+      Haptics.notificationAsync();
+    } catch (e) {
+      const { kind } = describeRequestFailure(e);
+      // sessão encerrada e versão vencida já foram tratadas para o app todo
+      if (kind === "unauthorized" || kind === "upgrade") return;
+      if (getApiErrorStatus(e) === 429) {
+        // o limite é dividido com o Nino e os relatórios: pode não ter sido
+        // esta a função que a pessoa acabou de usar
+        showToast(FAILURE_MESSAGES["rate-limited"], "info");
+      } else if (getApiErrorStatus(e) === 409) {
+        showToast(
+          "Já existe uma exportação em andamento. Aguarde ela terminar e tente de novo.",
+          "info",
+        );
+      } else if (
+        getApiErrorStatus(e) === null &&
+        kind === "waking"
+      ) {
+        showToast(
+          "O arquivo não chegou. Verifique a conexão e tente de novo.",
+          "error",
+        );
+      } else if (getApiErrorStatus(e) === 404) {
+        showToast("Esta função ainda não está disponível.", "info");
+      } else {
+        const mensagem = describeSaveFailure(
+          e,
+          "Não foi possível baixar seus dados agora.",
+        );
+        if (mensagem) showToast(mensagem, "error");
+      }
+    }
   };
 
   // Trava de duplo toque: o `busy` do diálogo cobre o botão de confirmar,
@@ -968,6 +1027,24 @@ export default function Profile() {
             destructive
             onPress={handleLogoutAll}
           />
+          <ActionRow
+            Icon={Download}
+            label="Baixar meus dados"
+            description={
+              downloadingData
+                ? "Preparando o arquivo…"
+                : "Tudo da sua conta num arquivo ZIP, em planilhas"
+            }
+            disabled={downloadingData}
+            onPress={handleDownloadMyData}
+          />
+          <ActionRow
+            Icon={UserX}
+            label="Excluir minha conta"
+            description="Apaga a conta e todos os dados, sem volta"
+            destructive
+            onPress={() => setDeleteSheetOpen(true)}
+          />
         </Animated.View>
         {/* Fim do conteúdo: o slot nunca fica entre o usuário e os
             números dele. Some por completo no Plus */}
@@ -981,6 +1058,11 @@ export default function Profile() {
       <CycleAnchorSheet
         visible={anchorSheetOpen}
         onClose={() => setAnchorSheetOpen(false)}
+      />
+
+      <DeleteAccountSheet
+        visible={deleteSheetOpen}
+        onClose={() => setDeleteSheetOpen(false)}
       />
     </PageContainer>
   );

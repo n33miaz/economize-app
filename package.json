@@ -7,6 +7,7 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "prod:sim": "expo start --no-dev --minify",
+    "build:web": "expo export --platform web --output-dir dist --clear",
     "lint": "eslint .",
     "test": "jest --passWithNoTests",
     "postinstall": "node scripts/gravar-versao.js"

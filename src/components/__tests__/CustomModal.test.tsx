@@ -1,6 +1,8 @@
 import React from "react";
 import { Keyboard, Text } from "react-native";
-import { fireEvent, render } from "@testing-library/react-native";
+import { act, fireEvent, render } from "@testing-library/react-native";
+import type { PanGesture } from "react-native-gesture-handler";
+import { getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import { SafeAreaProvider, type Metrics } from "react-native-safe-area-context";
 
 import CustomModal from "../CustomModal";
@@ -88,5 +90,63 @@ describe("CustomModal", () => {
       ),
     );
     expect(tela.queryByText("conteúdo da folha")).toBeNull();
+  });
+
+  describe("arrasto além do limite de fechar", () => {
+    // o `runOnJS` agenda por `queueMicrotask`: esse fica de verdade
+    beforeEach(() => jest.useFakeTimers({ doNotFake: ["queueMicrotask"] }));
+    afterEach(() => jest.useRealTimers());
+
+    // Direto nos callbacks: com o reanimated o gesto corre fora do JS, e o
+    // disparo de evento do jest-utils não chega até eles
+    const puxar = () =>
+      act(async () => {
+        const { handlers } = getByGestureTestId(
+          "custom-modal-drag",
+        ) as PanGesture;
+        const evento = { translationY: 200, velocityY: 0 } as never;
+        handlers.onUpdate?.(evento);
+        handlers.onEnd?.(evento, true);
+      });
+    const passar = (ms: number) =>
+      act(async () => {
+        jest.advanceTimersByTime(ms);
+      });
+    const deslocamento = (tela: ReturnType<typeof render>) =>
+      (
+        tela.getByTestId("custom-modal-sheet").props.jestAnimatedStyle as {
+          value: { transform: { translateY: number }[] };
+        }
+      ).value.transform[0].translateY;
+
+    it("quem abriu não fecha (exclusão em curso): a folha volta ao lugar", async () => {
+      const { tela, onClose } = montar();
+      await passar(3000);
+      expect(deslocamento(tela)).toBeCloseTo(0);
+
+      await puxar();
+      expect(onClose).toHaveBeenCalledTimes(1);
+      await passar(3000);
+
+      expect(deslocamento(tela)).toBeCloseTo(0);
+    });
+
+    it("quem abriu fecha: a folha segue para fora, sem voltar", async () => {
+      function Dona() {
+        const [aberta, setAberta] = React.useState(true);
+        return (
+          <CustomModal visible={aberta} onClose={() => setAberta(false)}>
+            <Text>conteúdo da folha</Text>
+          </CustomModal>
+        );
+      }
+      const tela = render(comArea(<Dona />));
+      await passar(3000);
+
+      await puxar();
+      await passar(3000);
+
+      expect(tela.queryByText("conteúdo da folha")).toBeNull();
+    });
   });
 });

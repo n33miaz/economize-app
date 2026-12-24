@@ -38,8 +38,8 @@ function digest(text: string): string {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16);
 }
 
-/** O `sub` do JWT; null quando o token não é um JWT legível. */
-function subjectOf(token: string): string | null {
+/** O que o JWT declara; null quando o token não é um JWT legível. */
+function claimsOf(token: string): { sub?: unknown; exp?: unknown } | null {
   const payload = token.split(".")[1];
   if (!payload) return null;
   try {
@@ -50,11 +50,16 @@ function subjectOf(token: string): string | null {
     // Os bytes são UTF-8 e aqui viram um caractere por byte. Um acento sairia
     // trocado — e não importa: o texto só é COMPARADO, nunca mostrado, e a
     // troca é a mesma toda vez
-    const claims = JSON.parse(json) as { sub?: unknown };
-    return typeof claims.sub === "string" && claims.sub ? claims.sub : null;
+    return JSON.parse(json) as { sub?: unknown; exp?: unknown } | null;
   } catch {
     return null;
   }
+}
+
+/** O `sub` do JWT; null quando não há um legível. */
+function subjectOf(token: string): string | null {
+  const sub = claimsOf(token)?.sub;
+  return typeof sub === "string" && sub ? sub : null;
 }
 
 /**
@@ -69,4 +74,17 @@ export function userKeyFromToken(token: string | null | undefined): string | nul
   if (!token) return null;
   const subject = subjectOf(token);
   return subject ? digest(subject.trim().toLowerCase()) : null;
+}
+
+/**
+ * O token já venceu, pelo relógio do aparelho? Sem um `exp` legível a resposta
+ * é não: não há como afirmar que venceu.
+ */
+export function isTokenExpired(
+  token: string | null | undefined,
+  now: number = Date.now(),
+): boolean {
+  const exp = token ? claimsOf(token)?.exp : undefined;
+  // o `exp` do JWT vem em segundos
+  return typeof exp === "number" && exp * 1000 <= now;
 }

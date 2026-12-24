@@ -52,13 +52,47 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  site:
+    # Same build the hosting runs (`buildCommand` in render.yaml): what only the
+    # bundler sees, such as a native-only import, fails here before the merge
+    name: Site build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Build the site
+        run: npm run build:web
+
+      - name: Check the output
+        run: |
+          if [ ! -s dist/index.html ]; then
+            echo "::error::the build left no dist/index.html."
+            exit 1
+          fi
+          bundle=$(grep -o '/_expo/static/js/web/[^"]*\.js' dist/index.html | head -n 1 || true)
+          if [ -z "$bundle" ] || [ ! -s "dist$bundle" ]; then
+            echo "::error::dist/index.html points to no script bundle in dist."
+            exit 1
+          fi
+          echo "$bundle: $(wc -c < "dist$bundle") bytes"
+          du -sh dist
+
   ci-ok:
     # Single check that sums up this workflow: green only when every job above
     # succeeded or was skipped by its own condition. A new job in this file
     # also goes into `needs`
     name: ci-ok
     if: always()
-    needs: [mobile]
+    needs: [mobile, site]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions: {}

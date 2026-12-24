@@ -6,12 +6,15 @@ import * as DocumentPicker from "expo-document-picker";
 import { useToastStore } from "../store/toastStore";
 import { healthUrlFrom, waitForServer } from "../store/serverStore";
 import { APP_VERSION, platformHeader, versionHeaders } from "../utils/appVersion";
+import { isTokenExpired, userKeyFromToken } from "../utils/sessionIdentity";
+import { decideDeletion } from "./accountDeletion";
 import type { AnalysisRange } from "../utils/cycleWindow";
 import {
   SessionEndedError,
   UNCONFIRMED_WRITE_MESSAGE,
   describeRequestFailure,
   isReplaySafe,
+  isSessionEnded,
 } from "./requestFailure";
 
 declare module "axios" {
@@ -22,6 +25,8 @@ declare module "axios" {
      * chave única do cliente): sem isso, repetir grava em dobro.
      */
     replaySafe?: boolean;
+    /** Só na exclusão da conta: a marca que havia antes desta tentativa. */
+    deletionMarkBefore?: string | null;
   }
 }
 
@@ -63,6 +68,11 @@ const api = axios.create({
   timeout: 30000,
 });
 
+// Exclusões de conta já pedidas, e quantas ainda esperam resposta. É o que diz
+// se um pedido saiu depois de a última tentativa terminar
+let deletionsStarted = 0;
+let deletionsRunning = 0;
+
 // Interceptor de Requisição
 api.interceptors.request.use(
   (config) => {
@@ -75,6 +85,8 @@ api.interceptors.request.use(
     // Carimba a sessão que PEDIU: é o que deixa a resposta ser reconhecida
     // como órfã se a sessão trocar no caminho (ver `fromEndedSession`)
     (config as RetryableRequest)._sessionToken = token ?? null;
+    (config as RetryableRequest)._afterDeletion =
+      deletionsRunning === 0 ? deletionsStarted : undefined;
     // Versão e plataforma em TODA requisição: é o que permite ao servidor
     // recusar (426) um app velho demais para o contrato atual, em vez de
     // responder um shape que a tela não sabe ler
@@ -114,6 +126,8 @@ type RetryableRequest = InternalAxiosRequestConfig & {
   _retried?: boolean;
   /** O token com que a requisição saiu; null quando saiu sem sessão. */
   _sessionToken?: string | null;
+  /** Quantas exclusões já tinham terminado; vazio se havia uma em curso. */
+  _afterDeletion?: number;
 };
 
 /**
@@ -161,6 +175,91 @@ function isUserAction(config: RetryableRequest | undefined): boolean {
 const sleep = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+/**
+ * As recusas que valem para o app inteiro, venham de que pedido vierem: 401 e
+ * 403 encerram a sessão, 426 abre a tela de atualização. Devolve o erro com
+ * que rejeitar, ou `null` quando a falha é assunto de quem pediu.
+ *
+ * <p>Separada do interceptor porque o download nativo do ZIP não passa por ele.
+ */
+export function settleGlobalRefusal(
+  error: unknown,
+  sentWith: string | null | undefined,
+  deletionMarkBefore?: string | null,
+): unknown | null {
+  const failure = describeRequestFailure(error);
+
+  // 426: o servidor não fala mais com esta versão. Nem retry nem toast —
+  // quem assume é o gate de atualização, e o corpo (ProblemDetail) já traz
+  // a versão mínima e o endereço do download. Import tardio pelo mesmo
+  // motivo do authStore abaixo: o store de versão importa esta API.
+  if (failure.kind === "upgrade") {
+    const { useVersionStore } = require("../store/versionStore");
+    useVersionStore
+      .getState()
+      .markUpgradeRequired(
+        (error as { response?: { data?: UpgradeRequiredProblem } }).response
+          ?.data,
+      );
+    return error;
+  }
+
+  if (failure.kind !== "unauthorized") return null;
+  // Só acaba a sessão que existia: recusa de pedido sem token (senha ou
+  // código errado) é resposta para o formulário, que tem a própria frase
+  if (!sentWith) return error;
+
+  const { useAuthStore } = require("../store/authStore");
+  const { showToast } = useToastStore.getState();
+  const auth = useAuthStore.getState();
+  const deletion = deletionMarkBefore !== undefined;
+  const { mark, end } = decideDeletion({
+    deletion,
+    status: failure.status,
+    before: deletion ? deletionMarkBefore : auth.pendingDeletion,
+    account: userKeyFromToken(sentWith),
+    tokenExpired: isTokenExpired(sentWith),
+  });
+  if (end === null) return null;
+
+  if (end === "unconfirmed") {
+    const { forgetDeletedAccount } = require("../utils/localData");
+    // A sessão (e a marca) cai na hora; o resto é disco, e não rejeita
+    void forgetDeletedAccount();
+    showToast(DELETION_UNCONFIRMED_MESSAGE, "warning");
+    // Sessão encerrada, e não 401: "sua sessão expirou" por cima deste aviso
+    // contaria outra história
+    return new SessionEndedError();
+  }
+
+  void auth.setPendingDeletion(mark);
+  auth.logout("refused");
+  showToast(failure.message, "warning");
+  return error;
+}
+
+/**
+ * Uma resposta boa a um pedido que saiu DEPOIS da última tentativa de exclusão
+ * prova que a conta existe. Só as rotas `/users/me`, que não respondem sem
+ * conta: cotações e notícias não provam nada.
+ */
+function settleLaterSuccess(config: RetryableRequest): void {
+  if (config._afterDeletion !== deletionsStarted) return;
+  if (!config.url?.startsWith("/users/me")) return;
+  const { useAuthStore } = require("../store/authStore");
+  const { pendingDeletion: before, setPendingDeletion } =
+    useAuthStore.getState();
+  if (before === null) return;
+  const account = userKeyFromToken(config._sessionToken);
+  const { mark } = decideDeletion({
+    deletion: false,
+    status: 200,
+    before,
+    account,
+  });
+  if (mark !== before) void setPendingDeletion(mark);
+}
+
 // "Você está offline" sai UMA vez por queda: o flag só volta a zero quando
 // uma resposta chega de fato — não a cada dez segundos enquanto a rede não
 // volta
@@ -172,6 +271,7 @@ api.interceptors.response.use(
       return abandoned();
     }
     offlineNoticed = false;
+    settleLaterSuccess(response.config as RetryableRequest);
     return response;
   },
   async (error: AxiosError) => {
@@ -188,22 +288,12 @@ api.interceptors.response.use(
     const failure = describeRequestFailure(error);
     const { showToast } = useToastStore.getState();
 
-    // 426: o servidor não fala mais com esta versão. Nem retry nem toast —
-    // quem assume é o gate de atualização, e o corpo (ProblemDetail) já traz
-    // a versão mínima e o endereço do download. Import tardio pelo mesmo
-    // motivo do authStore abaixo: o store de versão importa esta API.
-    if (failure.kind === "upgrade") {
-      const { useVersionStore } = require("../store/versionStore");
-      useVersionStore.getState().markUpgradeRequired(error.response?.data);
-      return Promise.reject(error);
-    }
-
-    if (failure.kind === "unauthorized") {
-      const { useAuthStore } = require("../store/authStore");
-      useAuthStore.getState().logout();
-      showToast(failure.message, "warning");
-      return Promise.reject(error);
-    }
+    const refusal = settleGlobalRefusal(
+      error,
+      originalRequest?._sessionToken,
+      originalRequest?.deletionMarkBefore,
+    );
+    if (refusal !== null) return Promise.reject(refusal);
 
     if (failure.kind === "offline") {
       if (!offlineNoticed) {
@@ -1151,6 +1241,60 @@ export const getInstallments = async (): Promise<InstallmentOverview> => {
   return response.data;
 };
 
+/**
+ * Um mês do painel de compromissos: parcelas de compras já feitas mais dívidas
+ * recorrentes (financiamento, empréstimo, consórcio, rotativo).
+ */
+export interface CommitmentMonth {
+  /** `YYYY-MM`. */
+  month: string;
+  /** Mês corrente: só o que ainda vai cair a partir de hoje. */
+  partial: boolean;
+  installments: number;
+  debts: number;
+  total: number;
+  /** Total sobre a renda, em %; nulo sem renda conhecida. */
+  shareOfIncome: number | null;
+  aboveThreshold: boolean;
+}
+
+export interface CommitmentsPanel {
+  /** Limite do aviso, em % — referência, não regra. */
+  thresholdPct: number;
+  income: {
+    amount: number | null;
+    /** SOURCES (cadastrada), MEASURED (medida no extrato) ou NONE. */
+    origin: "SOURCES" | "MEASURED" | "NONE";
+    sources: number;
+    /** Fontes confirmadas sem valor utilizável; acima de zero, a renda é parcial. */
+    ignoredSources: number;
+  };
+  months: CommitmentMonth[];
+  peakSharePct: number | null;
+  aboveThreshold: boolean;
+}
+
+/**
+ * Parcelas e compromissos dos próximos meses contra a renda. O servidor faz a
+ * conta inteira — o app só mostra, para não haver duas versões do percentual.
+ *
+ * `null` quando o servidor ainda não tem a rota (404): é estado, não falha, e
+ * o bloco simplesmente não aparece. Qualquer outro erro sobe.
+ */
+export const getCommitments = async (
+  months = 6,
+): Promise<CommitmentsPanel | null> => {
+  try {
+    const response = await api.get<CommitmentsPanel>("/analytics/commitments", {
+      params: { months },
+    });
+    return response.data;
+  } catch (error) {
+    if (getApiErrorStatus(error) === 404) return null;
+    throw error;
+  }
+};
+
 /** Quanto saiu e quanto entrou num dia (EC-235) — alimenta o calendário. */
 export interface DailyTotal {
   /** `YYYY-MM-DD`. */
@@ -1849,6 +1993,108 @@ export const changePassword = async (
  */
 export const logoutAllSessions = async (): Promise<void> => {
   await api.post("/auth/logout-all");
+};
+
+// --- Meus dados (LGPD) ---
+
+/** Só para a resposta do servidor que confirma a exclusão. */
+export const ACCOUNT_DELETED_MESSAGE = "Sua conta foi excluída.";
+
+/**
+ * A sessão acabou depois de um pedido de exclusão sem resposta: pode ter sido
+ * ele, ou uma saída feita em outro aparelho.
+ */
+const DELETION_UNCONFIRMED_MESSAGE =
+  "Sessão encerrada depois do pedido de exclusão. Se a conta ainda existir, entre de novo e repita o pedido.";
+
+/** Nome sugerido para o ZIP; o servidor manda o mesmo no Content-Disposition. */
+export const myDataFileName = (today: Date = new Date()): string =>
+  `economize-meus-dados-${today.toISOString().slice(0, 10)}.zip`;
+
+/**
+ * Endereço e cabeçalhos do ZIP com todos os dados da conta, para o download
+ * nativo (`FileSystem.downloadAsync`), que grava o binário direto no disco sem
+ * passar pela ponte do JS. Os cabeçalhos são os mesmos do interceptor: sem o
+ * de versão, o servidor recusa o app.
+ */
+export const myDataExportRequest = (): {
+  url: string;
+  headers: Record<string, string>;
+} => {
+  const { useAuthStore } = require("../store/authStore");
+  const token: string | null = useAuthStore.getState().token;
+  return {
+    url: `${api.defaults.baseURL}/users/me/export`,
+    headers: {
+      ...versionHeaders(),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  };
+};
+
+/**
+ * O download nativo não passa pelo interceptor, que é quem espera o servidor
+ * hibernado; sem esta espera, o limite fixo dele acabava com a API subindo.
+ */
+export const waitForExportServer = (): Promise<boolean> =>
+  waitForServer(healthUrlFrom(getBaseUrl()));
+
+/** Web: o ZIP como Blob, pelo cliente de sempre. Conta inteira pode levar mais que 30 s. */
+export const fetchMyDataZip = async (): Promise<Blob> => {
+  const response = await api.get<Blob>("/users/me/export", {
+    responseType: "blob",
+    timeout: 120000,
+  });
+  return response.data;
+};
+
+/**
+ * Exclui a conta de vez. Senha sempre; o código só com o segundo fator ligado.
+ * 400 = senha ou código recusado, 409 = dono de casa com outros membros.
+ *
+ * <p>A resposta pode não chegar, e a conta já ter sido excluída. Por isso a
+ * marca vai para o disco ANTES do pedido; o que cada resposta faz com ela está em
+ * `decideDeletion`.
+ */
+export const deleteMyAccount = async (
+  password: string,
+  code?: string,
+): Promise<void> => {
+  const { useAuthStore } = require("../store/authStore");
+  const { token, pendingDeletion: before, setPendingDeletion } =
+    useAuthStore.getState();
+  const account = userKeyFromToken(token);
+  deletionsStarted++;
+  deletionsRunning++;
+  try {
+    await setPendingDeletion(account);
+    await api.delete("/users/me", {
+      data: code ? { password, code } : { password },
+      // o servidor só responde depois de desfazer cada conexão bancária
+      timeout: 120000,
+      deletionMarkBefore: before,
+    });
+  } catch (error) {
+    // A sessão já acabou: a marca que ficou é a certa
+    if (isSessionEnded(error)) throw error;
+    const status = getApiErrorStatus(error);
+    const { mark } = decideDeletion({
+      deletion: true,
+      status,
+      before,
+      account,
+      tokenExpired: isTokenExpired(token),
+    });
+    void setPendingDeletion(mark);
+    // Aqui o 403 não encerra a sessão. Sem motivo no corpo, a leitura comum
+    // diria "sua sessão expirou"; assim vale a frase de quem pediu
+    if (status === 403 && !getApiErrorDetail(error)) {
+      throw new Error("Exclusão recusada");
+    }
+    throw error;
+  } finally {
+    deletionsRunning--;
+  }
 };
 
 // --- Usuário ---
