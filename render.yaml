@@ -27,8 +27,10 @@ services:
     # Produção publica o develop desde 13/11/2026, por decisão do dono (o mesmo
     # modelo do UniOver): todo PR juntado no develop vai ao ar. O develop é
     # protegido no GitHub com os mesmos checks obrigatórios da main. A main fica
-    # parada como cópia de segurança; para desfazer, Rollback no painel ou
-    # voltar este campo (e o do painel) para main.
+    # parada como cópia de segurança; para desfazer, Rollback no painel.
+    # Voltar este campo (e o do painel) para main, ou construir um commit antigo,
+    # só funciona se lá existir o script `build:web`; até lá, o buildCommand volta junto
+    # para `npm ci && npx expo export --platform web --output-dir dist --clear`.
     branch: develop
     autoDeploy: true
     envVars:
