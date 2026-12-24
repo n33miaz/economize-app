@@ -7,7 +7,11 @@ import {
   type StatementNavigator,
 } from "../routes/navigateToStatement";
 import { useAuthStore } from "../store/authStore";
-import { parseConnectReturn, useConnectorStore } from "../store/connectorStore";
+import {
+  parseConnectReturn,
+  useConnectorStore,
+  type FinishConnectResult,
+} from "../store/connectorStore";
 import { useOpeningStore } from "../store/openingStore";
 import { useToastStore } from "../store/toastStore";
 import {
@@ -15,15 +19,26 @@ import {
   lembrarTratado,
   MARCA_DA_CONEXAO,
   marcaDoLink,
+  RETORNO_COM_ERRO,
 } from "../utils/bankReturnLog";
 import * as Haptics from "../utils/haptics";
 
-type Retorno =
-  | { itemId: string; marca: string }
-  | Exclude<
-      NonNullable<ReturnType<typeof parseConnectReturn>>,
-      { itemId: string } | { cancelado: true }
-    >;
+type Retorno = ({ itemId: string } | { erro: string }) & {
+  marca: string;
+  /** O endereço de onde ele saiu. */
+  url: string;
+};
+
+/**
+ * A falha que ainda pode dar certo diz o que fazer. No aparelho a página do
+ * banco continua aberta, com o botão de volta. No site ela deu lugar ao app, e
+ * o endereço do retorno já saiu da barra: o caminho é conectar de novo.
+ */
+const tenteDeNovo = () =>
+  "O banco autorizou, mas a conexão ainda não foi registrada. " +
+  (Platform.OS === "web"
+    ? "Conecte de novo pelo Extrato em instantes."
+    : 'Volte à página do banco e toque em "Voltar ao aplicativo".');
 
 interface VisitaState {
   /** O retorno lido e ainda não tratado. */
@@ -39,6 +54,8 @@ interface VisitaState {
    * o link seguinte chega como um endereço inicial novo.
    */
   aberturaLida: string | null;
+  /** Os retornos sendo tratados agora: a repetição de um deles não faz nada. */
+  emCurso: string[];
   /** A conexão foi registrada e falta levar a pessoa ao Extrato. */
   conectado: boolean;
 }
@@ -53,6 +70,7 @@ export const useBankReturnVisit = create<VisitaState>(() => ({
   retorno: null,
   dono: undefined,
   aberturaLida: null,
+  emCurso: [],
   conectado: false,
 }));
 
@@ -62,9 +80,10 @@ function receber(url: string | null | undefined): boolean {
   if (!url || !lido) return false;
   // Fechar o widget não é erro: nada a fazer nem a dizer
   if ("cancelado" in lido) return true;
-  const retorno =
-    "itemId" in lido ? { ...lido, marca: marcaDoLink(url) } : lido;
-  useBankReturnVisit.setState({ retorno, dono: undefined });
+  useBankReturnVisit.setState({
+    retorno: { ...lido, marca: marcaDoLink(url), url },
+    dono: undefined,
+  });
   return true;
 }
 
@@ -87,38 +106,74 @@ function semRetorno(pathname: string, search: string): string {
 }
 
 async function concluir(retorno: Retorno): Promise<void> {
-  const { showToast } = useToastStore.getState();
-  if ("erro" in retorno) {
-    showToast(retorno.erro, "error");
-    return;
+  const { marca, url } = retorno;
+  const id = "itemId" in retorno ? retorno.itemId : RETORNO_COM_ERRO;
+  const chave = `${marca}:${id}`;
+  if (useBankReturnVisit.getState().emCurso.includes(chave)) return;
+  const { lastUserKey: quemPediu } = useAuthStore.getState();
+  useBankReturnVisit.setState((s) => ({ emCurso: [...s.emCurso, chave] }));
+  let resultado: FinishConnectResult | null;
+  try {
+    resultado = await tratar(retorno, id);
+  } finally {
+    // Antes de devolver à espera: de lá ele pode ser tratado de novo na hora
+    useBankReturnVisit.setState((s) => ({
+      emCurso: s.emCurso.filter((c) => c !== chave),
+    }));
   }
-  const { itemId, marca } = retorno;
-  const { token: tokenDeQuemPediu, lastUserKey: quemPediu } =
-    useAuthStore.getState();
-  if (await jaTratado(itemId, marca)) return;
-  // A sessão trocou durante a leitura do disco: a próxima entrada decide
-  if (useAuthStore.getState().token !== tokenDeQuemPediu) {
+  if (!resultado) return;
+  if (resultado.caso === "sessaoEncerrada") {
     devolver(retorno, quemPediu);
     return;
   }
-  const conectou = await useConnectorStore.getState().finishConnect(itemId);
-  if (!conectou && useConnectorStore.getState().sessaoVencida) {
-    devolver(retorno, quemPediu);
-    return;
+  if (
+    resultado.caso === "tentarDeNovo" &&
+    useBankReturnVisit.getState().aberturaLida === url
+  ) {
+    // Se a tela for recriada pelo mesmo link, ele tem de ser lido outra vez
+    useBankReturnVisit.setState({ aberturaLida: null });
   }
-  await lembrarTratado(itemId, marca);
   // O registro leva o tempo da rede: quem saiu nesse meio-tempo não recebe
   // aviso nem é levado a tela nenhuma
   const { token, lastUserKey } = useAuthStore.getState();
   if (!token || lastUserKey !== quemPediu) return;
-  if (!conectou) {
-    showToast(
-      useConnectorStore.getState().error || "Não foi possível conectar.",
-      "error",
-    );
+  if (resultado.caso === "conectado") {
+    useBankReturnVisit.setState({ conectado: true });
     return;
   }
-  useBankReturnVisit.setState({ conectado: true });
+  useToastStore
+    .getState()
+    .showToast(
+      resultado.caso === "recusado" ? resultado.motivo : tenteDeNovo(),
+      "error",
+    );
+}
+
+/**
+ * Registra a conexão, ou recusa a que já voltou do banco com erro. `null` é o
+ * retorno já tratado antes. Só a resposta final é lembrada: até ela, o mesmo
+ * link ainda conclui a conexão.
+ */
+async function tratar(
+  retorno: Retorno,
+  id: string,
+): Promise<FinishConnectResult | null> {
+  const { marca } = retorno;
+  const { token: tokenDeQuemPediu } = useAuthStore.getState();
+  // Um erro sem marca não tem como ser distinguido de outro: é sempre mostrado
+  const lembravel = "itemId" in retorno || marca !== "";
+  if (lembravel && (await jaTratado(id, marca))) return null;
+  // A sessão trocou durante a leitura do disco: a próxima entrada decide
+  if (useAuthStore.getState().token !== tokenDeQuemPediu) {
+    return { caso: "sessaoEncerrada" };
+  }
+  const resultado: FinishConnectResult =
+    "itemId" in retorno
+      ? await useConnectorStore.getState().finishConnect(id)
+      : { caso: "recusado", motivo: retorno.erro };
+  const final = resultado.caso === "conectado" || resultado.caso === "recusado";
+  if (final && lembravel) await lembrarTratado(id, marca);
+  return resultado;
 }
 
 /**

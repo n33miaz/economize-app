@@ -4,6 +4,7 @@ import {
   useConnectorStore,
   WEB_BASE_URL,
 } from "../connectorStore";
+import { SessionEndedError } from "../../services/requestFailure";
 
 jest.mock("../../services/api", () => ({
   getConnectorStatus: jest.fn(),
@@ -145,9 +146,9 @@ describe("finishConnect", () => {
   it("registra e recarrega status e lista juntos", async () => {
     api.registerConnectorItem.mockResolvedValue(item("b"));
 
-    const ok = await useConnectorStore.getState().finishConnect("conexao-b");
+    const resultado = await useConnectorStore.getState().finishConnect("conexao-b");
 
-    expect(ok).toBe(true);
+    expect(resultado).toEqual({ caso: "conectado" });
     expect(api.registerConnectorItem).toHaveBeenCalledWith("conexao-b");
     expect(api.getConnectorStatus).toHaveBeenCalled();
     expect(api.listConnectorItems).toHaveBeenCalled();
@@ -158,9 +159,9 @@ describe("finishConnect", () => {
     // faria ele tentar de novo um problema que não existe
     api.registerConnectorItem.mockRejectedValue({ response: { status: 409 } });
 
-    const ok = await useConnectorStore.getState().finishConnect("conexao-a");
+    const resultado = await useConnectorStore.getState().finishConnect("conexao-a");
 
-    expect(ok).toBe(true);
+    expect(resultado).toEqual({ caso: "conectado" });
     expect(useConnectorStore.getState().error).toBeNull();
   });
 
@@ -169,11 +170,72 @@ describe("finishConnect", () => {
       response: { status: 404, data: { detail: "conexão não encontrada" } },
     });
 
-    const ok = await useConnectorStore.getState().finishConnect("x");
+    const resultado = await useConnectorStore.getState().finishConnect("x");
 
-    expect(ok).toBe(false);
+    expect(resultado).toEqual({
+      caso: "recusado",
+      motivo: "conexão não encontrada",
+    });
     expect(useConnectorStore.getState().error).toBe("conexão não encontrada");
   });
+
+  it.each([408, 426, 429, 500, 503])(
+    "%i ainda não é resposta: dá para tentar de novo",
+    async (status) => {
+      api.registerConnectorItem.mockRejectedValue({ response: { status } });
+
+      const resultado = await useConnectorStore.getState().finishConnect("x");
+
+      expect(resultado).toEqual({ caso: "tentarDeNovo" });
+      expect(useConnectorStore.getState().isLinking).toBe(false);
+    },
+  );
+
+  it("sem resposta nenhuma, dá para tentar de novo", async () => {
+    api.registerConnectorItem.mockRejectedValue({ code: "ERR_NETWORK" });
+
+    const resultado = await useConnectorStore.getState().finishConnect("x");
+
+    expect(resultado).toEqual({ caso: "tentarDeNovo" });
+  });
+
+  it("401 é a sessão que acabou", async () => {
+    api.registerConnectorItem.mockRejectedValue({ response: { status: 401 } });
+
+    const resultado = await useConnectorStore.getState().finishConnect("x");
+
+    expect(resultado).toEqual({ caso: "sessaoEncerrada" });
+  });
+
+  it("a recusa definitiva vale mesmo com a sessão trocada", async () => {
+    api.registerConnectorItem.mockRejectedValue(
+      Object.assign(new SessionEndedError(), { status: 404 }),
+    );
+
+    const resultado = await useConnectorStore.getState().finishConnect("x");
+
+    expect(resultado).toEqual({
+      caso: "recusado",
+      motivo: "Não foi possível registrar a conexão.",
+    });
+  });
+
+  // O token pode ser trocado no meio (troca de senha) sem que os stores sejam
+  // zerados: ninguém mais desligaria o botão de conectar
+  it.each([undefined, 401, 503])(
+    "resposta de uma sessão trocada (%s) solta o botão de conectar",
+    async (status) => {
+      api.registerConnectorItem.mockRejectedValue(
+        Object.assign(new SessionEndedError(), { status }),
+      );
+
+      const resultado = await useConnectorStore.getState().finishConnect("x");
+
+      expect(resultado).toEqual({ caso: "sessaoEncerrada" });
+      expect(useConnectorStore.getState().isLinking).toBe(false);
+      expect(useConnectorStore.getState().error).toBeNull();
+    },
+  );
 });
 
 describe("fetchItems e unlink", () => {

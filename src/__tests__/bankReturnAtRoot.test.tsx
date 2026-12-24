@@ -5,6 +5,7 @@
 // esteja a pessoa onde estiver.
 import React from "react";
 import { act, render } from "@testing-library/react-native";
+import axios from "axios";
 import { Linking, Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -17,7 +18,10 @@ import { useAccountsStore } from "../store/accountsStore";
 import { useAuthStore } from "../store/authStore";
 import { useBankStore } from "../store/bankStore";
 import { useCategoriesStore } from "../store/categoriesStore";
-import { useConnectorStore } from "../store/connectorStore";
+import {
+  useConnectorStore,
+  type FinishConnectResult,
+} from "../store/connectorStore";
 import { useOpeningStore } from "../store/openingStore";
 import { useToastStore } from "../store/toastStore";
 import { userKeyFromToken } from "../utils/sessionIdentity";
@@ -69,6 +73,10 @@ jest.mock("../components/BiometricGate", () => ({
 }));
 
 const SUCESSO = "Banco conectado. Sincronize para trazer as transações.";
+const TENTE_NO_APARELHO =
+  "O banco autorizou, mas a conexão ainda não foi registrada. Volte à página do banco e toque em \"Voltar ao aplicativo\".";
+const TENTE_NO_SITE =
+  "O banco autorizou, mas a conexão ainda não foi registrada. Conecte de novo pelo Extrato em instantes.";
 const METRICAS = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
   insets: { top: 0, left: 0, right: 0, bottom: 0 },
@@ -165,6 +173,9 @@ function comDisco() {
   return disco;
 }
 
+/** No lugar do status: o pedido nem chegou ao servidor. */
+const SEM_REDE = 0;
+
 /**
  * O registro de verdade, com o interceptor de verdade: só a rede é dublê.
  * Devolve os identificadores enviados e quem decide cada resposta.
@@ -176,6 +187,12 @@ function comRede(responder: (vez: number) => Promise<number>) {
     if (config.url !== "/connectors/items") return new Promise(() => {});
     enviados.push(JSON.parse(config.data).itemId);
     const status = await responder(enviados.length);
+    if (status === SEM_REDE) {
+      throw Object.assign(new Error("Network Error"), {
+        config,
+        code: "ERR_NETWORK",
+      });
+    }
     const response = { status, data: {}, headers: {}, config };
     if (status < 400) return response;
     throw Object.assign(new Error(`status ${status}`), { config, response });
@@ -185,6 +202,16 @@ function comRede(responder: (vez: number) => Promise<number>) {
   );
   return enviados;
 }
+
+/** O link que chega com o app aberto. */
+async function chegar(url: string) {
+  act(() => ouvintes.forEach((ouvinte) => ouvinte({ url })));
+  await assentar();
+}
+
+/** Só as mensagens do retorno; o interceptor fala pelo mesmo aviso. */
+const vezesDita = (frase: string) =>
+  showToast.mock.calls.filter(([dita]) => dita === frase).length;
 
 /** O app aberto por um link num processo novo. */
 async function processoNovo(url: string | null) {
@@ -208,7 +235,7 @@ beforeEach(() => {
   mockLiberado = true;
   ouvintes = [];
   esquecerVisita();
-  finishConnect.mockReset().mockResolvedValue(true);
+  finishConnect.mockReset().mockResolvedValue({ caso: "conectado" });
   showToast.mockReset();
   // Nenhum teste fala com a API de verdade: ela recusa o token de mentira, e
   // o 401 atrasado encerraria a sessão no meio de outro teste
@@ -381,9 +408,9 @@ describe("retorno da conexão bancária na raiz do app", () => {
   });
 
   it("diz por que o registro falhou, sem levar ao Extrato", async () => {
-    finishConnect.mockImplementation(async () => {
-      useConnectorStore.setState({ error: "Não foi possível registrar a conexão." });
-      return false;
+    finishConnect.mockResolvedValue({
+      caso: "recusado",
+      motivo: "Não foi possível registrar a conexão.",
     });
     noSite("#item=conexao-1");
 
@@ -398,9 +425,9 @@ describe("retorno da conexão bancária na raiz do app", () => {
   });
 
   it("não fala com quem já saiu quando o registro termina", async () => {
-    let terminar: (ok: boolean) => void = () => {};
+    let terminar: (resultado: FinishConnectResult) => void = () => {};
     finishConnect.mockReturnValue(
-      new Promise<boolean>((resolve) => {
+      new Promise<FinishConnectResult>((resolve) => {
         terminar = resolve;
       }),
     );
@@ -409,7 +436,7 @@ describe("retorno da conexão bancária na raiz do app", () => {
     await assentar();
 
     act(() => useAuthStore.setState({ token: null }));
-    await act(async () => terminar(false));
+    await act(async () => terminar({ caso: "tentarDeNovo" }));
     await assentar();
 
     expect(showToast).not.toHaveBeenCalled();
@@ -562,15 +589,18 @@ describe("retorno da conexão bancária na raiz do app", () => {
     });
 
     it("outro erro não guarda nada para a próxima entrada", async () => {
+      comDisco();
+      const link = "economize:///?conexao=1000#item=x";
       const enviados = comRede(async () => 404);
-      noSite("#item=x");
-      abrir();
-      await assentar();
+      await processoNovo(link);
 
       act(() => useAuthStore.getState().logout());
       entrar("pessoa");
       await assentar();
+      expect(enviados).toEqual(["x"]);
 
+      // A recusa é definitiva: nem o link entregue de novo repete o pedido
+      await chegar(link);
       expect(enviados).toEqual(["x"]);
     });
   });
@@ -609,6 +639,115 @@ describe("retorno da conexão bancária na raiz do app", () => {
       await processoNovo("economize:///?conexao=2000#item=x");
 
       expect(finishConnect.mock.calls).toEqual([["x"], ["x"]]);
+    });
+
+    it.each([
+      ["503", 503],
+      ["429", 429],
+      ["408", 408],
+      ["426", 426],
+      ["sem rede", SEM_REDE],
+    ])("conclui no segundo toque depois de %s", async (_nome, falha) => {
+      comDisco();
+      // Sem resposta, o interceptor pergunta antes se o servidor está de pé
+      jest.spyOn(axios, "get").mockResolvedValue({ status: 200 });
+      const enviados = comRede(async (vez) => (vez === 1 ? falha : 200));
+      await processoNovo(null);
+
+      await chegar(LINK);
+      expect(enviados).toEqual(["x"]);
+      expect(vezesDita(TENTE_NO_APARELHO)).toBe(1);
+      expect(mockFocada.atual).toBe("Principal");
+
+      await chegar(LINK);
+      expect(enviados).toEqual(["x", "x"]);
+      expect(vezesDita(SUCESSO)).toBe(1);
+      expect(mockFocada.atual).toBe("Extrato");
+
+      // Agora sim houve resposta final
+      await chegar(LINK);
+      expect(enviados).toEqual(["x", "x"]);
+    });
+
+    it("conclui também quando a tela é recriada depois da falha", async () => {
+      comDisco();
+      const enviados = comRede(async (vez) => (vez === 1 ? 503 : 200));
+      (await processoNovo(LINK)).unmount();
+      expect(enviados).toEqual(["x"]);
+
+      // O mesmo processo, com o mesmo link como endereço inicial
+      abrir();
+      await assentar();
+
+      expect(enviados).toEqual(["x", "x"]);
+      expect(mockFocada.atual).toBe("Extrato");
+    });
+
+    it("no site, a falha manda conectar de novo pelo Extrato", async () => {
+      comRede(async () => 503);
+      noSite("#item=x", "?conexao=1000");
+
+      abrir();
+      await assentar();
+
+      expect(vezesDita(TENTE_NO_SITE)).toBe(1);
+      expect(vezesDita(TENTE_NO_APARELHO)).toBe(0);
+    });
+
+    it("a recusa que não muda é enviada uma vez só", async () => {
+      comDisco();
+      const enviados = comRede(async () => 404);
+      await processoNovo(null);
+
+      await chegar(LINK);
+      await chegar(LINK);
+
+      expect(enviados).toEqual(["x"]);
+      expect(showToast).toHaveBeenCalledTimes(1);
+    });
+
+    it("não envia nada durante o primeiro registro", async () => {
+      comDisco();
+      let responder: (status: number) => void = () => {};
+      const enviados = comRede(
+        () =>
+          new Promise<number>((resolve) => {
+            responder = resolve;
+          }),
+      );
+      await processoNovo(null);
+
+      await chegar(LINK);
+      await chegar(LINK);
+      expect(enviados).toEqual(["x"]);
+
+      await act(async () => responder(200));
+      await assentar();
+      expect(enviados).toEqual(["x"]);
+      expect(vezesDita(SUCESSO)).toBe(1);
+    });
+
+    it("mostra o erro uma vez, também num processo novo", async () => {
+      const disco = comDisco();
+      const erro = "economize:///?conexao=1000#erro=Recusado";
+      (await processoNovo(erro)).unmount();
+      expect(vezesDita("Recusado")).toBe(1);
+
+      (await processoNovo(erro)).unmount();
+      expect(vezesDita("Recusado")).toBe(1);
+      expect([...disco.values()].join()).not.toContain("Recusado");
+
+      // O de outra conexão é outro aviso
+      await processoNovo("economize:///?conexao=2000#erro=Recusado");
+      expect(vezesDita("Recusado")).toBe(2);
+    });
+
+    it("mostra sempre o erro que veio sem marca", async () => {
+      comDisco();
+      (await processoNovo("economize:///#erro=Recusado")).unmount();
+      await processoNovo("economize:///#erro=Recusado");
+
+      expect(vezesDita("Recusado")).toBe(2);
     });
 
     it("não conta como tratado o que a sessão vencida recusou", async () => {

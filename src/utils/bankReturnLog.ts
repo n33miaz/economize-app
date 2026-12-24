@@ -1,7 +1,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 /**
- * Os retornos da conexão bancária que este aparelho já tratou.
+ * Os retornos da conexão bancária que este aparelho já tratou: os que tiveram
+ * resposta final do servidor e os erros já mostrados.
  *
  * <p>O Android pode entregar de novo, num processo novo, o link que já foi
  * tratado (reabrir pelos apps recentes repete o link que abriu o app). Um
@@ -13,7 +14,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
  * se compara é o par. A marca viaja no link, e não só no aparelho, porque a
  * repetição pode chegar com outra conexão já iniciada.
  *
- * <p>Guarda só o par: nenhum token e nada que diga de quem é a conexão. Mora
+ * <p>Guarda só o par (no erro, um nome fixo no lugar do identificador, e nunca
+ * o texto): nenhum token e nada que diga de quem é a conexão. Mora
  * no AsyncStorage para sair junto em "apagar dados locais".
  */
 const CHAVE = "@economize_bank_returns";
@@ -23,6 +25,9 @@ const TETO = 10;
 
 /** O parâmetro do endereço de volta que leva a marca. */
 export const MARCA_DA_CONEXAO = "conexao";
+
+/** O que faz as vezes do identificador num retorno de erro. */
+export const RETORNO_COM_ERRO = "#erro";
 
 /** A marca de uma conexão que começa agora. */
 export const novaMarca = (): string => String(Date.now());
