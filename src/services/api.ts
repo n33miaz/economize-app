@@ -194,6 +194,9 @@ api.interceptors.response.use(
     }
 
     if (failure.kind === "unauthorized") {
+      // Só acaba a sessão que existia: recusa de pedido sem token (senha ou
+      // código errado) é resposta para o formulário, que tem a própria frase
+      if (!originalRequest?._sessionToken) return Promise.reject(error);
       const { useAuthStore } = require("../store/authStore");
       useAuthStore.getState().logout();
       showToast(failure.message, "warning");
