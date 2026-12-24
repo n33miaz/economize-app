@@ -59,7 +59,11 @@ import {
 } from "../store/preferencesStore";
 import { useToastStore } from "../store/toastStore";
 import { getApiErrorStatus, logoutAllSessions } from "../services/api";
-import { describeSaveFailure } from "../services/requestFailure";
+import {
+  FAILURE_MESSAGES,
+  describeRequestFailure,
+  describeSaveFailure,
+} from "../services/requestFailure";
 import { usePremiumOffer } from "../hooks/usePremiumOffer";
 import * as Haptics from "../utils/haptics";
 import {
@@ -399,7 +403,22 @@ export default function Profile() {
       Haptics.notificationAsync();
     } catch (e) {
       if (getApiErrorStatus(e) === 429) {
-        showToast("Você acabou de pedir. Tente de novo em um minuto.", "info");
+        // o limite é dividido com o Nino e os relatórios: pode não ter sido
+        // esta a função que a pessoa acabou de usar
+        showToast(FAILURE_MESSAGES["rate-limited"], "info");
+      } else if (getApiErrorStatus(e) === 409) {
+        showToast(
+          "Já existe uma exportação em andamento. Aguarde ela terminar e tente de novo.",
+          "info",
+        );
+      } else if (
+        getApiErrorStatus(e) === null &&
+        describeRequestFailure(e).kind === "waking"
+      ) {
+        showToast(
+          "O arquivo não chegou. Verifique a conexão e tente de novo.",
+          "error",
+        );
       } else if (getApiErrorStatus(e) === 404) {
         showToast("Esta função ainda não está disponível.", "info");
       } else {

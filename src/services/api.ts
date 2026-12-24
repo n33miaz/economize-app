@@ -1892,6 +1892,8 @@ export const deleteMyAccount = async (
 ): Promise<void> => {
   await api.delete("/users/me", {
     data: code ? { password, code } : { password },
+    // o servidor só responde depois de desfazer cada conexão bancária
+    timeout: 120000,
   });
 };
 

@@ -16,6 +16,8 @@ jest.mock("expo-file-system", () => ({
   },
 }));
 
+let mockToken = "t";
+
 jest.mock("../../services/api", () => ({
   __esModule: true,
   default: {},
@@ -23,7 +25,7 @@ jest.mock("../../services/api", () => ({
   myDataFileName: () => "economize-meus-dados-2026-11-13.zip",
   myDataExportRequest: () => ({
     url: "https://api.test/api/v1/users/me/export",
-    headers: { Authorization: "Bearer t", "X-App-Version": "2.4.0" },
+    headers: { Authorization: `Bearer ${mockToken}`, "X-App-Version": "2.4.0" },
   }),
 }));
 
@@ -46,6 +48,7 @@ const DESTINO = "file:///cache/economize-meus-dados-2026-11-13.zip";
 describe("downloadMyData no aparelho", () => {
   afterEach(() => {
     plataforma(original);
+    mockToken = "t";
     jest.clearAllMocks();
   });
 
@@ -101,6 +104,57 @@ describe("downloadMyData no aparelho", () => {
     await expect(downloadMyData()).rejects.toMatchObject({
       response: { status: 429 },
     });
+    expect(fs.deleteAsync).toHaveBeenCalled();
+  });
+
+  it("folha de compartilhar cancelada: o cache é limpo do mesmo jeito", async () => {
+    plataforma("ios");
+    fs.downloadAsync.mockResolvedValue({ status: 200 });
+    jest
+      .spyOn(Share, "share")
+      .mockResolvedValue({ action: "dismissedAction" } as never);
+
+    await downloadMyData();
+
+    expect(fs.deleteAsync).toHaveBeenCalledWith(DESTINO, { idempotent: true });
+  });
+
+  it("no Android, desistir da pasta devolve false e limpa o cache", async () => {
+    plataforma("android");
+    fs.downloadAsync.mockResolvedValue({ status: 200 });
+    fs.StorageAccessFramework.requestDirectoryPermissionsAsync.mockResolvedValue(
+      { granted: false },
+    );
+
+    await expect(downloadMyData()).resolves.toBe(false);
+
+    expect(fs.deleteAsync).toHaveBeenCalledWith(DESTINO, { idempotent: true });
+  });
+
+  it("download que não chega ao servidor é lido como falta de rede", async () => {
+    plataforma("ios");
+    fs.downloadAsync.mockRejectedValue(new Error("Unable to resolve host"));
+
+    await expect(downloadMyData()).rejects.toMatchObject({
+      code: "ERR_NETWORK",
+    });
+    expect(fs.deleteAsync).toHaveBeenCalled();
+  });
+
+  it("sessão trocada durante o download: o arquivo não é entregue", async () => {
+    plataforma("ios");
+    const compartilhar = jest
+      .spyOn(Share, "share")
+      .mockResolvedValue({ action: "sharedAction" } as never);
+    fs.downloadAsync.mockImplementation(async () => {
+      mockToken = "de-outra-pessoa";
+      return { status: 200 };
+    });
+
+    await expect(downloadMyData()).rejects.toMatchObject({
+      sessionEnded: true,
+    });
+    expect(compartilhar).not.toHaveBeenCalled();
     expect(fs.deleteAsync).toHaveBeenCalled();
   });
 });

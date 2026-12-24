@@ -314,6 +314,34 @@ describe("Perfil — meus dados (LGPD)", () => {
     expect(useAuthStore.getState().token).toBe("t");
   });
 
+  it.each([
+    [
+      "exportação já em andamento (409)",
+      { response: { status: 409 } },
+      /Já existe uma exportação em andamento/,
+    ],
+    [
+      "limite de uso (429)",
+      { response: { status: 429 } },
+      /Muitas solicitações em pouco tempo/,
+    ],
+    [
+      "sem rede",
+      Object.assign(new Error("rede"), { code: "ERR_NETWORK" }),
+      /Verifique a conexão/,
+    ],
+  ])("baixar meus dados: %s tem frase própria", async (_caso, erro, frase) => {
+    mockBaixarDados.mockRejectedValue(erro);
+    const tela = montar();
+    const linha = await waitFor(() => tela.getByLabelText(/^Baixar meus dados/));
+
+    await act(async () => {
+      fireEvent.press(linha);
+    });
+
+    expect(useToastStore.getState().message).toMatch(frase);
+  });
+
   it("excluir minha conta abre a confirmação forte, sem chamar o servidor", async () => {
     const tela = montar();
     const linha = await waitFor(() =>

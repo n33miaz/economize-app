@@ -3,6 +3,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useAuthStore } from "../store/authStore";
 import { usePreferencesStore } from "../store/preferencesStore";
 import { clearPersonalData } from "../store/sessionReset";
+import { clearCachedFiles } from "./cachedFiles";
 import { forgetDeviceToken } from "./deviceIdentity";
 
 // Apaga o rastro local do app (EC-104): o storage inteiro e o estado em
@@ -38,4 +39,23 @@ export async function clearLocalData(): Promise<void> {
   useAuthStore.setState({ lastUserKey: null });
 
   useAuthStore.getState().logout();
+}
+
+/**
+ * A conta foi excluída no servidor: apaga daqui tudo o que era dela.
+ *
+ * <p>Vai além do logout, que guarda para a volta da pessoa a conversa com o
+ * Nino, os favoritos e o segredo que dispensa o segundo fator: não há volta. E
+ * para antes do `clearLocalData`: tema, idioma e tranca são do APARELHO, que
+ * outra pessoa pode usar.
+ *
+ * <p>A sessão cai primeiro, sem esperar nada; o que depende de disco vem
+ * depois e não rejeita, porque a exclusão já aconteceu e nenhuma falha daqui
+ * pode ser lida como falha dela.
+ */
+export async function forgetDeletedAccount(): Promise<void> {
+  clearPersonalData();
+  useAuthStore.setState({ lastUserKey: null });
+  useAuthStore.getState().logout();
+  await Promise.all([forgetDeviceToken(), clearCachedFiles()]);
 }

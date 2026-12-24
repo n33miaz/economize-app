@@ -6,7 +6,8 @@ import {
   myDataExportRequest,
   myDataFileName,
 } from "../services/api";
-import { downloadBlobOnWeb, saveFileOnDevice } from "./saveFile";
+import { SessionEndedError } from "../services/requestFailure";
+import { discardFile, downloadBlobOnWeb, saveFileOnDevice } from "./saveFile";
 
 /**
  * "Baixar meus dados" (LGPD): o ZIP que o servidor monta com tudo da conta.
@@ -29,7 +30,20 @@ export async function downloadMyData(): Promise<boolean> {
   const destino = `${pasta}${fileName}`;
   const { url, headers } = myDataExportRequest();
   try {
-    const resultado = await FileSystem.downloadAsync(url, destino, { headers });
+    const resultado = await FileSystem.downloadAsync(url, destino, {
+      headers,
+    }).catch(() => {
+      // o erro nativo não diz que foi rede; com o código do axios, a leitura
+      // comum de falhas reconhece "não houve resposta"
+      throw Object.assign(new Error("Download interrompido"), {
+        code: "ERR_NETWORK",
+      });
+    });
+    // O download não passa pelo interceptor, que descartaria a resposta de uma
+    // sessão encerrada: sem isto, o ZIP de quem saiu se abriria para outra pessoa
+    if (myDataExportRequest().headers.Authorization !== headers.Authorization) {
+      throw new SessionEndedError();
+    }
     if (resultado.status !== 200) {
       // mesmo formato do erro do axios: quem mostra a falha lê o status dali
       throw Object.assign(new Error(`HTTP ${resultado.status}`), {
@@ -42,6 +56,6 @@ export async function downloadMyData(): Promise<boolean> {
       sourceUri: destino,
     });
   } finally {
-    await FileSystem.deleteAsync(destino, { idempotent: true }).catch(() => {});
+    await discardFile(destino);
   }
 }

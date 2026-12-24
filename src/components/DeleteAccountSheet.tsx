@@ -10,13 +10,18 @@ import X from "lucide-react-native/dist/esm/icons/x";
 import { useTheme } from "../theme/ThemeProvider";
 import { SHEET_PADDING, SHEET_TITLE, radius, spacing } from "../theme/ds";
 import { deleteMyAccount, getMfaStatus } from "../services/api";
-import { describeSaveFailure } from "../services/requestFailure";
-import { useAuthStore } from "../store/authStore";
-import { clearPersonalData } from "../store/sessionReset";
+import {
+  UNCONFIRMED_WRITE_MESSAGE,
+  describeSaveFailure,
+} from "../services/requestFailure";
 import { useToastStore } from "../store/toastStore";
 import * as Haptics from "../utils/haptics";
+import { forgetDeletedAccount } from "../utils/localData";
 import CustomModal from "./CustomModal";
 import FloatingLabelInput from "./FloatingLabelInput";
+
+const NAO_CONFIRMADA =
+  "O servidor não confirmou, e a conta pode já ter sido excluída. Verifique a conexão e abra o app de novo antes de repetir.";
 
 interface DeleteAccountSheetProps {
   visible: boolean;
@@ -29,10 +34,8 @@ interface DeleteAccountSheetProps {
  * "tem certeza?" não basta para algo que não tem volta, e a sessão aberta num
  * celular emprestado também não.
  *
- * <p>Na volta, o logout é o mais completo que o app tem: além do cache do
- * servidor, apaga o que só existia neste aparelho (conversa com o Nino,
- * favoritos) e esquece quem foi a última pessoa — a conta não existe mais
- * para voltar a eles.
+ * <p>Aceita a exclusão, `forgetDeletedAccount` apaga do aparelho o que era da
+ * conta: ela não existe mais para voltar a nada.
  */
 export default function DeleteAccountSheet({
   visible,
@@ -67,7 +70,7 @@ export default function DeleteAccountSheet({
 
   const showCode = mfaEnabled !== false;
   const podeExcluir =
-    password.length > 0 && (mfaEnabled !== true || code.trim().length > 0);
+    password.trim().length > 0 && (mfaEnabled !== true || code.trim().length > 0);
 
   const excluir = async () => {
     if (workingRef.current || !podeExcluir) return;
@@ -77,18 +80,18 @@ export default function DeleteAccountSheet({
       await deleteMyAccount(password, code.trim() || undefined);
       Haptics.notificationAsync();
       onClose();
-      // a conta sumiu: nada do que era dela fica no aparelho esperando a volta
-      clearPersonalData();
-      useAuthStore.setState({ lastUserKey: null } as never);
-      useAuthStore.getState().logout();
+      await forgetDeletedAccount();
       showToast("Sua conta foi excluída.", "success");
     } catch (error) {
       // 400 traz o motivo (senha, código) e 409 a regra da casa: o texto do
       // servidor é o que a pessoa precisa ler
-      const mensagem = describeSaveFailure(
+      const falha = describeSaveFailure(
         error,
         "Não foi possível excluir a conta agora.",
       );
+      // a frase comum fala em "registro salvo", que aqui não quer dizer nada
+      const mensagem =
+        falha === UNCONFIRMED_WRITE_MESSAGE ? NAO_CONFIRMADA : falha;
       if (mensagem) showToast(mensagem, "error");
     } finally {
       workingRef.current = false;

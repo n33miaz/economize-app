@@ -5,6 +5,9 @@ import {
   type Metrics,
 } from "react-native-safe-area-context";
 
+import * as FileSystem from "expo-file-system";
+import * as SecureStore from "expo-secure-store";
+
 import DeleteAccountSheet from "../DeleteAccountSheet";
 import { deleteMyAccount, getMfaStatus } from "../../services/api";
 import { useAuthStore } from "../../store/authStore";
@@ -16,6 +19,17 @@ jest.mock("../../services/api", () => ({
   getMfaStatus: jest.fn(),
   deleteMyAccount: jest.fn(),
 }));
+
+jest.mock("expo-file-system", () => ({
+  cacheDirectory: "file:///cache/",
+  readDirectoryAsync: jest.fn().mockResolvedValue([]),
+  deleteAsync: jest.fn().mockResolvedValue(undefined),
+}));
+
+const fs = FileSystem as unknown as {
+  readDirectoryAsync: jest.Mock;
+  deleteAsync: jest.Mock;
+};
 
 const mockExcluir = deleteMyAccount as jest.MockedFunction<
   typeof deleteMyAccount
@@ -148,5 +162,82 @@ describe("DeleteAccountSheet", () => {
 
     expect(useAuthStore.getState().token).toBe("t");
     expect(useToastStore.getState().message).toMatch(/casa/);
+  });
+
+  const excluirCom = async (senha: string) => {
+    mockStatus.mockResolvedValue(mfa(false));
+    const tela = montar();
+    await waitFor(() => expect(mockStatus).toHaveBeenCalled());
+    fireEvent.changeText(tela.getByLabelText("Sua senha"), senha);
+    await act(async () => {
+      fireEvent.press(botao(tela));
+    });
+  };
+
+  it("aceito: esquece o segredo que dispensa o segundo fator neste aparelho", async () => {
+    mockExcluir.mockResolvedValue(undefined);
+    (SecureStore.deleteItemAsync as jest.Mock).mockClear();
+
+    await excluirCom("minha-senha");
+
+    expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith(
+      "_economize_device_token",
+    );
+  });
+
+  it("aceito: apaga do cache os arquivos da pessoa, e só eles", async () => {
+    mockExcluir.mockResolvedValue(undefined);
+    fs.deleteAsync.mockClear();
+    fs.readDirectoryAsync.mockResolvedValueOnce([
+      "economize-meus-dados-2026-11-13.zip",
+      "economize-dados-2026-11-13.json",
+      "extrato-recebido-1763040000000",
+      "DocumentPicker",
+      "ImagePicker",
+      "Camera",
+      "ExponentAsset-abc.ttf",
+    ]);
+
+    await excluirCom("minha-senha");
+
+    expect(fs.deleteAsync.mock.calls.map(([uri]) => uri)).toEqual([
+      "file:///cache/economize-meus-dados-2026-11-13.zip",
+      "file:///cache/economize-dados-2026-11-13.json",
+      "file:///cache/extrato-recebido-1763040000000",
+      "file:///cache/DocumentPicker",
+      "file:///cache/ImagePicker",
+      "file:///cache/Camera",
+    ]);
+  });
+
+  it("aceito: cache ilegível não vira aviso de que a exclusão falhou", async () => {
+    mockExcluir.mockResolvedValue(undefined);
+    fs.readDirectoryAsync.mockRejectedValueOnce(new Error("sem acesso"));
+
+    await excluirCom("minha-senha");
+
+    expect(useAuthStore.getState().token).toBeNull();
+    expect(useToastStore.getState().message).toBe("Sua conta foi excluída.");
+  });
+
+  it("sem confirmação do servidor: diz que a conta pode já ter sido excluída", async () => {
+    mockExcluir.mockRejectedValue({
+      isAxiosError: true,
+      code: "ERR_NETWORK",
+      config: { method: "delete" },
+    });
+
+    await excluirCom("minha-senha");
+
+    expect(useAuthStore.getState().token).toBe("t");
+    expect(useToastStore.getState().message).toMatch(
+      /conta pode já ter sido excluída/,
+    );
+  });
+
+  it("senha só de espaços não sai do aparelho: o servidor a recusa", async () => {
+    await excluirCom("   ");
+
+    expect(mockExcluir).not.toHaveBeenCalled();
   });
 });

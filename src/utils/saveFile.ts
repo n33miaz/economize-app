@@ -32,6 +32,15 @@ export interface DeviceFile {
   sourceUri?: string;
 }
 
+/** Apaga sem reclamar: a limpeza nunca pode esconder o resultado da entrega. */
+export async function discardFile(uri: string): Promise<void> {
+  try {
+    await FileSystem.deleteAsync(uri, { idempotent: true });
+  } catch {
+    // o cache é do sistema, que o esvazia sozinho quando precisar
+  }
+}
+
 /**
  * Entrega o arquivo como ARQUIVO no aparelho, e não como texto do share sheet.
  *
@@ -80,6 +89,12 @@ export async function saveFileOnDevice(file: DeviceFile): Promise<boolean> {
     fileUri = `${pasta}${file.fileName}`;
     await FileSystem.writeAsStringAsync(fileUri, file.text ?? "");
   }
-  await Share.share({ title: file.fileName, url: fileUri });
+  try {
+    await Share.share({ title: file.fileName, url: fileUri });
+  } finally {
+    // O que foi escrito aqui sai daqui, compartilhado ou não: é o extrato da
+    // pessoa. Um `sourceUri` é de quem baixou, e quem baixou o apaga
+    if (!file.sourceUri) await discardFile(fileUri);
+  }
   return true;
 }
