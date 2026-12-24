@@ -9,14 +9,18 @@ import {
   settleGlobalRefusal,
   waitForExportServer,
 } from "../services/api";
-import { SessionEndedError, isSessionEnded } from "../services/requestFailure";
+import { isSessionEnded } from "../services/requestFailure";
 import { useAuthStore } from "../store/authStore";
-import { userKeyFromToken } from "./sessionIdentity";
 import {
   downloadBlobOnWeb,
   saveFileOnDevice,
   withOwnCacheFile,
 } from "./saveFile";
+import {
+  currentSession,
+  useCurrentSession,
+  withinSession,
+} from "./sessionGuard";
 
 /**
  * A sessão que tem um download em curso. Mora aqui, e não na tela: o download
@@ -27,28 +31,13 @@ const useRunningExport = create<{ session: string | null }>(() => ({
   session: null,
 }));
 
-const currentToken = (): string | null =>
-  myDataExportRequest().headers.Authorization?.replace(/^Bearer /, "") ?? null;
-
-/**
- * A sessão é a pessoa mais a entrada dela, e não o token: a troca de senha o
- * renova no meio do uso, e o arquivo continua sendo de quem o pediu. Um token
- * que não diz de quem é só é igual a ele mesmo.
- */
-const currentSession = (): string | null => {
-  const token = currentToken();
-  if (token === null) return null;
-  return `${useAuthStore.getState().signIns}:${userKeyFromToken(token) ?? token}`;
-};
-
-const isRunning = (session: string | null): boolean =>
-  session !== null && session === currentSession();
+const currentToken = (): string | null => useAuthStore.getState().token;
 
 /** A sessão atual tem uma exportação em curso? */
 export function useMyDataExportRunning(): boolean {
-  // assina a sessão também: a troca dela muda a resposta
-  useAuthStore((s) => s.token);
-  return isRunning(useRunningExport((s) => s.session));
+  const session = useCurrentSession();
+  const running = useRunningExport((s) => s.session);
+  return running !== null && running === session;
 }
 
 /**
@@ -78,17 +67,12 @@ async function lerProblema(uri: string): Promise<unknown> {
  * já havia uma em curso, ou a pessoa desistiu de escolher a pasta (Android).
  */
 export async function downloadMyData(): Promise<boolean> {
-  if (isRunning(useRunningExport.getState().session)) return false;
   const session = currentSession();
+  const running = useRunningExport.getState().session;
+  if (running !== null && running === session) return false;
   useRunningExport.setState({ session });
-  const ensureSession = () => {
-    if (currentSession() !== session) throw new SessionEndedError();
-  };
   try {
-    return await deliverMyData(ensureSession);
-  } catch (error) {
-    ensureSession();
-    throw error;
+    return await withinSession(deliverMyData);
   } finally {
     // Outra sessão pode ter começado a dela: essa trava não é desta chamada
     useRunningExport.setState((s) =>

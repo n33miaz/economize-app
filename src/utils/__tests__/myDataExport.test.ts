@@ -25,7 +25,8 @@ jest.mock("expo-file-system", () => ({
   },
 }));
 
-let mockToken = "t";
+const entrarComo = (token: string) => useAuthStore.setState({ token });
+beforeEach(() => entrarComo("t"));
 
 jest.mock("../../store/serverStore", () => ({
   ...jest.requireActual("../../store/serverStore"),
@@ -40,7 +41,10 @@ jest.mock("../../services/api", () => ({
   myDataFileName: () => "economize-meus-dados-2026-11-13.zip",
   myDataExportRequest: () => ({
     url: "https://api.test/api/v1/users/me/export",
-    headers: { Authorization: `Bearer ${mockToken}`, "X-App-Version": "2.4.0" },
+    headers: {
+      Authorization: `Bearer ${jest.requireActual("../../store/authStore").useAuthStore.getState().token}`,
+      "X-App-Version": "2.4.0",
+    },
   }),
 }));
 
@@ -68,7 +72,6 @@ const PASTA = expect.stringMatching(/^file:\/\/\/cache\/economize-[^/]+\/$/);
 describe("downloadMyData no aparelho", () => {
   afterEach(() => {
     plataforma(original);
-    mockToken = "t";
     jest.clearAllMocks();
   });
 
@@ -167,7 +170,7 @@ describe("downloadMyData no aparelho", () => {
       .spyOn(Share, "share")
       .mockResolvedValue({ action: "sharedAction" } as never);
     fs.downloadAsync.mockImplementation(async () => {
-      mockToken = "de-outra-pessoa";
+      entrarComo("de-outra-pessoa");
       return { status: 200 };
     });
 
@@ -197,11 +200,11 @@ describe("downloadMyData no aparelho", () => {
     async (_caso, segundos, vencido) => {
       plataforma("android");
       const exp = Math.floor(Date.now() / 1000) + segundos;
-      mockToken = `h.${Buffer.from(
+      const token = `h.${Buffer.from(
         JSON.stringify({ sub: "ana@example.com", exp }),
       ).toString("base64url")}.s`;
-      const conta = { account: userKeyFromToken(mockToken)!, at: Date.now() };
-      useAuthStore.setState({ token: mockToken, pendingDeletion: conta });
+      const conta = { account: userKeyFromToken(token)!, at: Date.now() };
+      useAuthStore.setState({ token, pendingDeletion: conta });
       useFavoritesStore.setState({ favorites: ["USD"] });
       useToastStore.getState().reset();
       fs.downloadAsync.mockResolvedValue({ status: 401 });
@@ -225,10 +228,9 @@ describe("downloadMyData no aparelho", () => {
 
   it("401 de quem saiu não encerra a sessão de quem entrou", async () => {
     plataforma("android");
-    useAuthStore.setState({ token: "de-outra-pessoa", userName: "Bia" });
     fs.downloadAsync.mockResolvedValue({ status: 401 });
     fs.readAsStringAsync.mockImplementationOnce(async () => {
-      mockToken = "de-outra-pessoa";
+      entrarComo("de-outra-pessoa");
       return "{}";
     });
 
@@ -324,7 +326,6 @@ describe("duas exportações nunca dividem um arquivo", () => {
   });
   afterEach(() => {
     plataforma(original);
-    mockToken = "t";
     fs.downloadAsync.mockReset();
     fs.deleteAsync.mockReset().mockResolvedValue(undefined);
     fs.readAsStringAsync.mockReset().mockResolvedValue("UEsDBA==");
@@ -356,10 +357,10 @@ describe("duas exportações nunca dividem um arquivo", () => {
   });
 
   it("A sai durante o download e B exporta: cada arquivo é de quem o pediu", async () => {
-    mockToken = "de-a";
+    entrarComo("de-a");
     const deA = downloadMyData().catch((e) => e);
     await passo();
-    mockToken = "de-b";
+    entrarComo("de-b");
     const deB = downloadMyData();
     await passo();
     expect(fs.downloadAsync).toHaveBeenCalledTimes(2);
@@ -378,7 +379,7 @@ describe("duas exportações nunca dividem um arquivo", () => {
 
   it("falha do download de quem já saiu não vira aviso para quem entrou", async () => {
     fs.downloadAsync.mockImplementation(async () => {
-      mockToken = "de-b";
+      entrarComo("de-b");
       throw new Error("Socket closed");
     });
     const pedido = downloadMyData().catch((e) => e);
@@ -387,7 +388,7 @@ describe("duas exportações nunca dividem um arquivo", () => {
 
   it("sessão encerrada enquanto o servidor acorda: nada é baixado", async () => {
     mockEspera.mockImplementationOnce(async () => {
-      mockToken = "de-b";
+      entrarComo("de-b");
       return true;
     });
     await expect(downloadMyData()).rejects.toMatchObject({
@@ -410,7 +411,7 @@ describe("duas exportações nunca dividem um arquivo", () => {
 
     it("sessão encerrada durante a leitura: nada é criado na pasta escolhida", async () => {
       fs.readAsStringAsync.mockImplementation(async () => {
-        mockToken = "de-b";
+        entrarComo("de-b");
         return "UEsDBA==";
       });
       const pedido = downloadMyData().catch((e) => e);
@@ -423,7 +424,7 @@ describe("duas exportações nunca dividem um arquivo", () => {
 
     it("sessão encerrada durante a gravação: o arquivo criado sai da pasta", async () => {
       fs.writeAsStringAsync.mockImplementation(async () => {
-        mockToken = "de-b";
+        entrarComo("de-b");
       });
       const pedido = downloadMyData().catch((e) => e);
       await passo();

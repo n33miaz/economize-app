@@ -7,7 +7,11 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FileSystem from "expo-file-system";
 import * as SecureStore from "expo-secure-store";
 
-import { DELETION_PROOF_DELAY_MS, decideDeletion } from "../accountDeletion";
+import {
+  DELETION_PROOF_DELAY_MS,
+  decideDeletion,
+  readDeletionMark,
+} from "../accountDeletion";
 import api, { deleteMyAccount } from "../api";
 import { describeSaveFailure } from "../requestFailure";
 import { useAiStore } from "../../store/aiStore";
@@ -188,6 +192,24 @@ describe("decideDeletion: a decisão inteira", () => {
         now: AGORA,
       }).mark,
     ).toBeNull();
+  });
+});
+
+describe("readDeletionMark: só o que o app grava", () => {
+  it.each([
+    ["a marca de hoje", { account: "eu", at: 5 }, { account: "eu", at: 5 }],
+    ["a marca sem hora", { account: "eu", at: null }, { account: "eu", at: null }],
+    ["o texto da versão anterior", "eu", { account: "eu", at: null }],
+    ["nada", null, null],
+    ["conta que não é texto", { account: 7, at: 5 }, null],
+    ["conta vazia", { account: "", at: 5 }, null],
+    ["texto vazio", "", null],
+    ["hora que não é número", { account: "eu", at: NaN }, { account: "eu", at: null }],
+    // `1e999` num JSON é lido como infinito
+    ["hora infinita", JSON.parse('{"account":"eu","at":1e999}'), { account: "eu", at: null }],
+    ["hora infinita para trás", JSON.parse('{"account":"eu","at":-1e999}'), { account: "eu", at: null }],
+  ])("%s", (_, gravada, lida) => {
+    expect(readDeletionMark(gravada)).toEqual(lida);
   });
 });
 

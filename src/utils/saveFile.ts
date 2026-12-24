@@ -31,8 +31,9 @@ export interface DeviceFile {
   /** ...ou um arquivo já baixado no cache do app (o ZIP, que é binário). */
   sourceUri?: string;
   /**
-   * Conferido depois de cada passo no disco: lança quando o arquivo já não deve
-   * ser entregue, e o que tiver sido gravado na pasta escolhida é apagado.
+   * Conferido depois de cada espera, antes de gravar e de compartilhar: lança
+   * quando o arquivo já não deve ser entregue, e o que tiver sido criado na
+   * pasta escolhida é apagado.
    */
   ensureWanted?: () => void;
 }
@@ -130,6 +131,7 @@ export async function saveFileOnDevice(file: DeviceFile): Promise<boolean> {
       file.mimeType,
     );
     try {
+      file.ensureWanted?.();
       if (base64 !== undefined) {
         await FileSystem.writeAsStringAsync(uri, base64, {
           encoding: FileSystem.EncodingType.Base64,
@@ -145,12 +147,14 @@ export async function saveFileOnDevice(file: DeviceFile): Promise<boolean> {
     return true;
   }
   const share = async (url: string) => {
+    file.ensureWanted?.();
     await Share.share({ title: file.fileName, url });
     return true;
   };
   // Um `sourceUri` é de quem baixou, e quem baixou o apaga
   if (file.sourceUri) return share(file.sourceUri);
   return withOwnCacheFile(file.fileName, async (uri) => {
+    file.ensureWanted?.();
     await FileSystem.writeAsStringAsync(uri, file.text ?? "");
     return share(uri);
   });

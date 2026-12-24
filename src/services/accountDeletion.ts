@@ -23,12 +23,19 @@ export interface DeletionMark {
  */
 export const DELETION_PROOF_DELAY_MS = 10 * 60 * 1000;
 
-/** A marca como veio do disco. A versão anterior gravava só a conta. */
+/**
+ * A marca como veio do disco. A versão anterior gravava só a conta. Sem conta
+ * não há marca; uma hora que não é um instante é como não ter hora.
+ */
 export function readDeletionMark(stored: unknown): DeletionMark | null {
-  if (typeof stored === "string") return { account: stored, at: null };
-  const { account, at } = (stored ?? {}) as Partial<DeletionMark>;
-  if (typeof account !== "string") return null;
-  return { account, at: typeof at === "number" ? at : null };
+  const { account, at } = (
+    typeof stored === "string" ? { account: stored } : (stored ?? {})
+  ) as { account?: unknown; at?: unknown };
+  if (typeof account !== "string" || account === "") return null;
+  return {
+    account,
+    at: typeof at === "number" && Number.isFinite(at) ? at : null,
+  };
 }
 
 export interface DeletionEvidence {

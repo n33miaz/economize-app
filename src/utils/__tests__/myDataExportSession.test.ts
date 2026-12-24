@@ -1,6 +1,7 @@
 // De quem é a exportação em curso: uma troca de senha renova o token da mesma
 // entrada, e uma saída a encerra. Store, cliente HTTP e interceptors são os de
 // verdade; só o fio e o disco são trocados.
+import { act, renderHook } from "@testing-library/react-native";
 import { Platform, Share } from "react-native";
 import * as FileSystem from "expo-file-system";
 import type { InternalAxiosRequestConfig } from "axios";
@@ -8,7 +9,7 @@ import type { InternalAxiosRequestConfig } from "axios";
 import api from "../../services/api";
 import { useAuthStore } from "../../store/authStore";
 import { waitForServer } from "../../store/serverStore";
-import { downloadMyData } from "../myDataExport";
+import { downloadMyData, useMyDataExportRunning } from "../myDataExport";
 import { downloadBlobOnWeb } from "../saveFile";
 
 jest.mock("expo-file-system", () => ({
@@ -234,6 +235,47 @@ describe("troca de senha durante a exportação", () => {
   });
 });
 
+describe("useMyDataExportRunning numa tela montada", () => {
+  /** Uma exportação parada no download, com a tela já mostrando que ela corre. */
+  const comExportacaoEmCurso = async () => {
+    let soltar!: () => void;
+    fs.downloadAsync.mockReturnValue(
+      new Promise((ok) => (soltar = () => ok({ status: 200 } as never))),
+    );
+    const { result } = renderHook(() => useMyDataExportRunning());
+    let pedido!: Promise<unknown>;
+    await act(async () => {
+      pedido = downloadMyData().catch((e) => e);
+    });
+    expect(result.current).toBe(true);
+    const terminar = () =>
+      act(async () => {
+        soltar();
+        await pedido;
+      });
+    return { result, terminar };
+  };
+
+  it("uma nova entrada com o mesmo token solta a tela", async () => {
+    const { result, terminar } = await comExportacaoEmCurso();
+
+    act(() => sessao().completeLogin(ANA, "Ana"));
+
+    expect(result.current).toBe(false);
+    await terminar();
+  });
+
+  it("a troca de senha a mantém até o fim", async () => {
+    const { result, terminar } = await comExportacaoEmCurso();
+
+    act(trocarSenha);
+
+    expect(result.current).toBe(true);
+    await terminar();
+    expect(result.current).toBe(false);
+  });
+});
+
 const FINS: [string, () => void][] = [
   ["a pessoa sai", () => sessao().logout()],
   [
@@ -265,6 +307,36 @@ describe.each(FINS)("%s durante a exportação", (_fim, encerrar) => {
     expect(
       fs.deleteAsync.mock.calls.filter(([uri]) => uri === "content://pasta/novo"),
     ).toHaveLength(saf.createFileAsync.mock.calls.length);
+  });
+
+  it("na criação do arquivo: nada é gravado, e o arquivo vazio sai", async () => {
+    saf.createFileAsync.mockImplementation(async () => {
+      acontece();
+      return "content://pasta/novo";
+    });
+    noMeio = encerrar;
+
+    await expect(downloadMyData()).rejects.toMatchObject({
+      sessionEnded: true,
+    });
+
+    expect(fs.writeAsStringAsync).not.toHaveBeenCalled();
+    expect(fs.deleteAsync).toHaveBeenCalledWith("content://pasta/novo", {
+      idempotent: true,
+    });
+  });
+
+  it("no iOS, com a folha de compartilhar aberta: quem pediu não é avisado", async () => {
+    plataforma("ios");
+    (Share.share as jest.Mock).mockImplementation(async () => {
+      acontece();
+      return { action: "sharedAction" };
+    });
+    noMeio = encerrar;
+
+    await expect(downloadMyData()).rejects.toMatchObject({
+      sessionEnded: true,
+    });
   });
 
   it("na web: o arquivo é descartado, sem outro pedido", async () => {
