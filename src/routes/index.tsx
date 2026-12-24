@@ -29,6 +29,7 @@ import { lightTheme } from "../theme/colors";
 import { useTheme, type Theme } from "../theme/ThemeProvider";
 import { useBreakpoint, useContentCapStyle } from "../hooks/useBreakpoint";
 import { useArquivoRecebido } from "../hooks/useArquivoRecebido";
+import { useBankReturn } from "../hooks/useBankReturn";
 import AppOpening from "../components/AppOpening";
 import OverlayHost from "../components/OverlayHost";
 import {
@@ -639,12 +640,22 @@ export default function Routes() {
   // até haver sessão, e então a pessoa chega no Extrato com ele já entrando
   useArquivoRecebido(navigationRef, Boolean(token));
 
+  // A volta da conexão bancária cai na raiz, com a aba de Extrato ainda por
+  // montar: quem a lê é a raiz
+  const [navigationReady, setNavigationReady] = React.useState(false);
+  useBankReturn(navigationRef, navigationReady);
+
   // O trilho vive FORA do navigator (é layout, não navegação), então não tem
   // como ler a rota por hook — quem responde é o container, a cada troca
   const syncActiveRoute = React.useCallback(() => {
     const routeName = navigationRef.getCurrentRoute()?.name;
     setActiveKey((previous) => railKeyForRoute(routeName, previous));
   }, [navigationRef]);
+
+  const handleReady = React.useCallback(() => {
+    setNavigationReady(true);
+    syncActiveRoute();
+  }, [syncActiveRoute]);
 
   const handleRailNavigate = React.useCallback(
     (destination: RailDestination) => {
@@ -697,7 +708,7 @@ export default function Routes() {
       ref={navigationRef}
       theme={navigationTheme}
       linking={linking}
-      onReady={syncActiveRoute}
+      onReady={handleReady}
       onStateChange={syncActiveRoute}
     >
       <View
