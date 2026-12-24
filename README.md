@@ -1,140 +1,130 @@
-# Economize! — App
+<div align="center">
 
-Aplicativo de finanças pessoais em **React Native** com **Expo**. A mesma base gera **Android,
-iOS e o site** — não há um "app" e um "web" com código separado, e é por isso que uma correção
-de tela chega às três superfícies de uma vez.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.svg">
+  <img width="100%" alt="Economize!: entenda para onde foi o dinheiro" src=".github/assets/banner-light.svg">
+</picture>
 
-- **Repositório da API:** [economize-api](https://github.com/n33miaz/economize-api)
-- **Como o trabalho anda por aqui:** [CONTRIBUTING.md](CONTRIBUTING.md)
+[![CI](https://github.com/n33miaz/economize-app/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/n33miaz/economize-app/actions/workflows/ci.yml?query=branch%3Adevelop)
+[![Versão](https://img.shields.io/github/v/release/n33miaz/economize-app?label=vers%C3%A3o&color=8A6410)](https://github.com/n33miaz/economize-app/releases/latest)
+![Expo SDK 52](https://img.shields.io/badge/Expo%20SDK-52-8A6410)
 
-## Onde usar
+[Abrir no navegador](https://economize-web.onrender.com) · [Baixar o APK](https://github.com/n33miaz/economize-app/releases/latest) · [API](https://github.com/n33miaz/economize-api) · [Como rodar](#como-rodar)
 
-- **No navegador, sem instalar:** [economize-web.onrender.com](https://economize-web.onrender.com)
-- **APK:** [releases deste repositório](https://github.com/n33miaz/economize-app/releases)
-- **Builds:** [projeto no Expo](https://expo.dev/accounts/n33miaz/projects/economize)
+</div>
 
-> No iPhone, abra a versão web pelo Safari e use "Adicionar à Tela de Início": o app roda em
-> tela cheia, respeitando o notch e a barra de gestos.
+**O Economize! é um aplicativo de finanças pessoais para quem quer importar o extrato do banco e entender para onde foi o
+dinheiro.** A mesma base em React Native e Expo gera o app Android e o site.
 
----
+**Estado:** em uso e em desenvolvimento ativo. No iPhone, abra o site no Safari e use "Adicionar à Tela de Início".
 
-## O que o app faz
+<div align="center">
 
-- **Extrato.** Importa CSV, OFX, PDF, XLSX e TXT, ou lê as contas por Open Finance. Cada linha
-  diz **por onde entrou e quando**, e a fila de revisão recebe só o que ficou em dúvida.
-- **Análise.** Para onde o dinheiro foi, por mês ou pelo seu ciclo de fatura — quem recebe no
-  dia 12 lê de 12 a 12, e não de 1 a 30. Com teto por categoria, que avisa quando estourou e,
-  antes disso, quando o ritmo está levando lá.
-- **Primeira tela.** O mês em calendário, o recorte da semana e a linha do tempo de
-  compromisso: o que já tem dono nos próximos meses, separado por origem (parcela, fatura
-  prevista, recorrência) em vez de somado num número só.
-- **Cartões.** Faturas fechadas e a em aberto, parcelamentos com a projeção certa, e dinheiro
-  separado para uma fatura sem inventar um débito que não existe.
-- **Recorrências e assinaturas.** O que se repete, detectado do histórico, com o total **anual**
-  na frente — ninguém cancela uma assinatura de R$ 23,90; muita gente cancela uma de R$ 286,80.
-- **Vigias.** As varreduras que rodam sozinhas depois de cada importação prestam contas: quem
-  são, o que mexeram e como desfazer, passada por passada.
-- **Casa.** Duas pessoas lendo junto sem misturar os extratos.
-- **Assistente.** Alcançado de qualquer tela, chegando sabendo de qual — e respondendo com os
-  mesmos números que a tela ao lado mostra.
-- **Mercado.** Cotações, índices e notícias.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/demo-dark.svg">
+  <img width="800" alt="Resumo do mês ao lado de três transações, confirmadas uma a uma na revisão de categorias" src=".github/assets/demo-light.svg">
+</picture>
 
-## Como ele é construído
+<sub>Desenho da revisão de categorias, com valores fictícios.</sub>
 
-- **Nenhum total é calculado aqui.** Soma é do servidor, sempre. Duas contas para a mesma
-  pergunta é como um app passa a discordar de si mesmo, e o usuário vê a contradição na mesma
-  sessão.
-- **Estilo por tokens tipados** (`theme/ds.ts` + NativeWind), sem `StyleSheet` espalhado. Três
-  testes cobram isso na esteira: a escala tipográfica (todo `fontSize` é um degrau declarado),
-  o orçamento do accent (âmbar é a cor da ação; quando tudo é destaque, nada é) e o respiro das
-  folhas.
-- **Escuro primeiro, claro por escolha.** Os dois temas são definidos pelos mesmos tokens.
-- **Estado em Zustand**, um store por assunto, com o que é rastro da pessoa zerando no logout.
-- **Erro de tela não some com a tela**: quando uma leitura de apoio falha, ela desaparece
-  sozinha e o resto continua de pé.
+</div>
 
-### Estrutura
+## Telas
 
-```text
-src/
-├── components/   # Peças reutilizáveis (Card, MetricTile, folhas, gráficos)
-├── screens/      # Telas
-├── services/     # Cliente HTTP e os tipos do contrato da API
-├── store/        # Estado global (Zustand)
-├── hooks/        # Hooks próprios
-├── routes/       # Navegação: abas de baixo, abas de cima, pilha e trilho
-├── theme/        # Tokens de cor, tipografia, espaçamento e movimento
-└── utils/        # Regras puras (dinheiro, ciclo, recorrência, previsão)
+<table>
+  <tr>
+    <td align="center" width="33%"><img src=".github/assets/tela-inicio.webp" width="240" alt="Início com o resumo do mês"><br><b>Início</b></td>
+    <td align="center" width="33%"><img src=".github/assets/tela-extrato.webp" width="240" alt="Extrato com itens para revisar"><br><b>Extrato</b></td>
+    <td align="center" width="33%"><img src=".github/assets/tela-investimentos.webp" width="240" alt="Investimentos em reais e em dólar"><br><b>Investimentos</b></td>
+  </tr>
+</table>
+
+<sub>Capturas do teste de ponta a ponta de novembro de 2026, com conta e valores fictícios.</sub>
+
+## O que ele faz
+
+| Área | O que faz |
+|---|---|
+| **Extrato** | Importa CSV, OFX, PDF, XLSX e TXT ou lê as contas por Open Finance, e separa o que precisa de revisão |
+| **Análise** | Gastos por mês ou pelo seu ciclo de fatura, com teto por categoria e aviso antes de estourar |
+| **Início** | O mês em calendário, a semana e os compromissos dos próximos meses |
+| **Cartões** | Faturas fechadas e em aberto, parcelas e reserva para a fatura |
+| **Recorrências** | Assinaturas e contas que se repetem, com o total por ano |
+| **Vigias** | Mostram o que a faxina automática mudou no extrato e deixam desfazer |
+| **Casa** | Duas pessoas leem juntas sem misturar os extratos |
+| **Compras** | Carrinho de mercado com foto de preço e leitura do QR code da nota fiscal |
+| **Assistente** | Responde com os mesmos números que as telas mostram |
+| **Mercado** | Cotações, índices e notícias |
+
+## Arquitetura
+
+```mermaid
+flowchart LR
+    base["Base única<br/>React Native e Expo"] --> android["App Android"]
+    base --> web["Site"]
+    android -->|HTTPS| api["Economize! API"]
+    web -->|HTTPS| api
+    api --> db[("PostgreSQL")]
 ```
 
-## Stack
+- **Nenhum total é calculado no app:** a soma vem sempre da [API](https://github.com/n33miaz/economize-api).
+- **Estilo por tokens tipados** (`src/theme/ds.ts` e NativeWind), com testes que conferem tipografia, cor de ação e
+  espaçamento.
+- **Tema escuro por padrão, claro por escolha,** com os mesmos tokens.
+- **Estado em Zustand,** um store por assunto; os dados da pessoa são limpos ao sair.
 
-| Camada | O que é usado |
-| --- | --- |
-| Core | React Native 0.76, Expo SDK 52, TypeScript |
-| Navegação | React Navigation 7 (bottom tabs, material top tabs, native stack) |
-| Estado | Zustand, AsyncStorage |
-| Estilo | NativeWind 4, tokens tipados, Reanimated 3 |
-| Gráficos | react-native-gifted-charts, react-native-svg |
-| Ícones | lucide-react-native |
-| HTTP | Axios |
-| Segurança no aparelho | expo-local-authentication (biometria) |
-| Testes | Jest, Testing Library (React Native) |
+| Pasta | Conteúdo |
+|---|---|
+| `src/screens`, `src/components` | Telas e peças reutilizáveis |
+| `src/routes` | Navegação |
+| `src/services`, `src/store` | Cliente HTTP, tipos do contrato e estado |
+| `src/theme`, `src/utils` | Tokens e regras puras |
+| `e2e` | Teste de ponta a ponta |
 
 ## Como rodar
 
-### Pré-requisitos
-
-- Node.js LTS
-- npm
-- Expo Go no aparelho, ou emulador Android/iOS
-
-### Passos
+Você precisa do Node.js 20, a versão usada no CI, e de um emulador ou aparelho. Para só ver no navegador, basta o Node.js.
 
 ```bash
 git clone https://github.com/n33miaz/economize-app.git
 cd economize-app
-npm install
+npm ci
 cp .env.example .env
-npx expo start
-```
-
-Sem a variável, o app deriva a URL do host do Metro em desenvolvimento e usa a URL embutida
-nos builds. Para apontar para outro backend:
-
-```env
-# backend local
-EXPO_PUBLIC_API_BASE_URL=http://SEU_IP_LOCAL:8080/api/v1
-
-# backend publicado
-EXPO_PUBLIC_API_BASE_URL=https://sua-api.example.com/api/v1
-```
-
-> `EXPO_PUBLIC_*` é lida **no momento do build** e fica embutida no pacote. Vale para endereço;
-> não vale para segredo.
-
-Para abrir só o site:
-
-```bash
 npx expo start --web
 ```
 
-## Verificação
+O `.env.example` aponta para uma API local em `http://localhost:8080`; veja
+[como subir a API](https://github.com/n33miaz/economize-api#como-rodar). Para o app Android, use `npm run android`.
+
+## Configuração
+
+| Variável | Padrão sem ela | Para que serve |
+|---|---|---|
+| `EXPO_PUBLIC_API_BASE_URL` | Em desenvolvimento, o endereço do Metro; no build, a API publicada | URL da API, com `/api/v1` |
+| `EXPO_PUBLIC_WEB_BASE_URL` | O site publicado | Página de conexão com o banco |
+
+Num aparelho físico, troque `localhost` pelo IP do computador na rede.
+
+> [!WARNING]
+> Toda variável `EXPO_PUBLIC_*` é lida no build e fica visível no pacote. Nunca coloque um segredo nela.
+
+## Testes
 
 ```bash
 npx tsc --noEmit
-npx eslint .
-npx jest
+npm run lint
+npm test -- --coverage
 ```
 
-Os três rodam na esteira a cada push, e o teste ainda roda com cobertura contra uma catraca —
-cair abaixo dela reprova o build. Antes de dizer que uma tela está pronta, ela é conferida no
-navegador em duas larguras: **390 px** (iPhone) e **1440 px** (desktop).
+Os três rodam no CI, que exige cobertura mínima. O teste de ponta a ponta (`e2e/run.sh`) precisa de Docker, JDK 17 e do
+repositório da API ao lado, e roda por pedido.
+
+## Contribuir e segurança
+
+O fluxo de branches está em [CONTRIBUTING.md](CONTRIBUTING.md). Para relatar uma vulnerabilidade, siga a
+[política de segurança](SECURITY.md). Não abra issue pública.
 
 ---
 
-## Licença
-
-Projeto desenvolvido para fins acadêmicos e de portfólio.
-
-**Desenvolvedor:** [Neemias Cormino Manso](https://www.linkedin.com/in/neemiasmanso/)
+Projeto acadêmico e de portfólio de [Neemias Cormino Manso](https://www.linkedin.com/in/neemiasmanso/). O repositório ainda
+não tem um arquivo de licença.

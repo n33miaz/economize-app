@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import X from "lucide-react-native/dist/esm/icons/x";
+import { Pressable, ScrollView, Text, View } from "react-native";
 
 import {
   type Wish,
@@ -15,6 +14,7 @@ import { describeWindow, formatDayMonth, formatMonthLongLabel } from "../utils/c
 import { formatBRL, parseAmount } from "../utils/money";
 import { translateWishError } from "../utils/wishes";
 import CustomModal from "./CustomModal";
+import { SheetCaption, SheetHeader, SheetMoneyField, SheetSubmitButton } from "./SheetParts";
 
 interface Props {
   visible: boolean;
@@ -171,31 +171,13 @@ export default function WishContributionSheet({
     <CustomModal visible={visible} onClose={onClose}>
       {wish ? (
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={SHEET_PADDING}>
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              marginBottom: spacing[3],
-            }}
-          >
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: t.text.primary, fontSize: 16, fontWeight: "800" }}>
-                Guardar para {wish.name}
-              </Text>
-              <Text style={{ color: t.text.tertiary, fontSize: 12, marginTop: 2 }}>
-                {formatBRL(wish.savedAmount)} de {formatBRL(wish.targetAmount)}
-                {faltam > 0 ? ` · faltam ${formatBRL(faltam)}` : " · meta batida"}
-              </Text>
-            </View>
-            <Pressable
-              onPress={onClose}
-              accessibilityRole="button"
-              accessibilityLabel="Fechar"
-              hitSlop={8}
-            >
-              <X size={20} color={t.text.tertiary} />
-            </Pressable>
-          </View>
+          <SheetHeader
+            title={`Guardar para ${wish.name}`}
+            subtitle={`${formatBRL(wish.savedAmount)} de ${formatBRL(wish.targetAmount)}${
+              faltam > 0 ? ` · faltam ${formatBRL(faltam)}` : " · meta batida"
+            }`}
+            onClose={onClose}
+          />
 
           {leftover && leftover.amount > 0 && !sobraJaGuardada ? (
             <Pressable
@@ -220,36 +202,11 @@ export default function WishContributionSheet({
             </Pressable>
           ) : null}
 
-          <Text
-            style={{
-              color: t.text.tertiary,
-              fontSize: 10,
-              fontWeight: "700",
-              textTransform: "uppercase",
-              letterSpacing: 0.5,
-              marginTop: spacing[4],
-            }}
-          >
-            Ou informe o valor
-          </Text>
-          <TextInput
+          <SheetCaption>Ou informe o valor</SheetCaption>
+          <SheetMoneyField
             value={amount}
             onChangeText={setAmount}
-            keyboardType="decimal-pad"
-            accessibilityLabel={`Quanto guardar para ${wish.name}`}
-            placeholder="0,00"
-            placeholderTextColor={t.text.tertiary}
-            style={{
-              color: t.text.primary,
-              fontSize: 18,
-              fontWeight: "700",
-              borderWidth: 1,
-              borderColor: t.border.subtle,
-              borderRadius: radius.lg,
-              paddingHorizontal: spacing[3],
-              paddingVertical: spacing[3],
-              marginTop: spacing[2],
-            }}
+            label={`Quanto guardar para ${wish.name}`}
           />
           <Text style={{ color: t.text.tertiary, fontSize: 11, marginTop: spacing[2] }}>
             Valor negativo devolve o dinheiro: sai do saldo e fica no histórico abaixo.
@@ -261,30 +218,12 @@ export default function WishContributionSheet({
             </Text>
           ) : null}
 
-          <Pressable
+          <SheetSubmitButton
+            label="Guardar o valor informado"
+            text="Guardar"
+            busy={isSaving}
             onPress={submeter}
-            disabled={isSaving}
-            accessibilityRole="button"
-            accessibilityLabel="Guardar o valor informado"
-            accessibilityState={{ disabled: isSaving }}
-            style={{
-              height: 48,
-              borderRadius: radius.xl,
-              alignItems: "center",
-              justifyContent: "center",
-              backgroundColor: t.accent.neon,
-              opacity: isSaving ? 0.5 : 1,
-              marginTop: spacing[4],
-            }}
-          >
-            {isSaving ? (
-              <ActivityIndicator size="small" color={t.text.inverse} />
-            ) : (
-              <Text style={{ color: t.text.inverse, fontWeight: "700", fontSize: 14 }}>
-                Guardar
-              </Text>
-            )}
-          </Pressable>
+          />
 
           {history.length > 0 ? (
             <View style={{ marginTop: spacing[6] }}>

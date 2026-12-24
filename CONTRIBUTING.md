@@ -1,20 +1,24 @@
 # Como o trabalho anda neste repositório
 
-Três branches, e o que separa uma da outra é **o quanto já foi provado**.
+Três branches, e **produção sai de `develop`**: o que é juntado ali vai ao ar.
 
 ```
 develop  ──►  homolog  ──►  main
    │            │             │
-   │            │             └─ economize-web            (o site que o dono usa)
+   │            │             └─ ninguém publica daqui; é a cópia de segurança
    │            └─ economize-web-homolog                  (fala com a API de homologação)
-   └─ ninguém publica daqui; é onde o trabalho acontece
+   └─ economize-web                                       (o site que o dono usa)
 ```
 
 ## develop
 
-Onde o trabalho acontece. Aceita push direto e roda a esteira inteira: tipos,
-lint, testes **com cobertura cobrada**, varredura de segredo, `npm audit` e
-CodeQL.
+Onde o trabalho acontece e **de onde produção é publicada**: o `render.yaml`
+aponta `economize-web` para `develop`, com `autoDeploy: true`. O trabalho entra
+por pull request e roda a esteira inteira: tipos, lint, testes **com cobertura
+cobrada**, varredura de segredo, `npm audit` e CodeQL.
+
+Para desfazer uma publicação: Rollback no painel do Render, e depois a correção
+por pull request.
 
 ## homolog
 
@@ -31,8 +35,8 @@ homologação.
 ## main
 
 Recebe merge de `homolog`, **por pull request e com a esteira verde** — é o que
-a proteção de branch exige. O Render publica em `economize-web` no mesmo
-instante, e é por isso que o portão está no GitHub e não no Render.
+a proteção de branch exige. Não publica nada: fica como cópia de segurança do que
+já rodou em produção.
 
 Não há push direto em `main` — e a regra **vale para o administrador também**.
 Proteção que o dono contorna num clique é combinado, não portão; quem quiser

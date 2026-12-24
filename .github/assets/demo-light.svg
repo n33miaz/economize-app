@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 540" role="img" aria-labelledby="t d">
+<title id="t">Revisão de categorias no Economize!</title>
+<desc id="d">O resumo do mês ao lado de três transações, confirmadas uma a uma. Desenho com valores fictícios.</desc>
+<style>.s{font-family:'Segoe UI',system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif}.m{font-family:ui-monospace,SFMono-Regular,'Cascadia Mono',Consolas,'Liberation Mono',Menlo,monospace}.b{transform-box:fill-box;transform-origin:50% 50%}.u{transform-box:fill-box;transform-origin:50% 100%}@keyframes a1{0%{opacity:1}47%{opacity:1}52%{opacity:0}60%{opacity:0}66%{opacity:1}100%{opacity:1}}.a1{animation:a1 14s ease-in-out infinite;}@keyframes a2{0%{opacity:1;transform:none}13%{opacity:1;transform:none}19%{opacity:0;transform:translateX(24px)}62%{opacity:0;transform:translateX(24px)}69%{opacity:1;transform:none}100%{opacity:1;transform:none}}.a2{animation:a2 14s ease-in-out infinite;}@keyframes a3{0%{transform:none}8%{transform:none}10%{transform:scale(.8)}13%{transform:scale(1.12)}19%{transform:none}100%{transform:none}}.a3{animation:a3 14s ease-in-out infinite;}@keyframes a4{0%{opacity:1;transform:none}27%{opacity:1;transform:none}33%{opacity:0;transform:translateX(24px)}67%{opacity:0;transform:translateX(24px)}74%{opacity:1;transform:none}100%{opacity:1;transform:none}}.a4{animation:a4 14s ease-in-out infinite;}@keyframes a5{0%{transform:none}22%{transform:none}24%{transform:scale(.8)}27%{transform:scale(1.12)}33%{transform:none}100%{transform:none}}.a5{animation:a5 14s ease-in-out infinite;}@keyframes a6{0%{opacity:1;transform:none}41%{opacity:1;transform:none}47%{opacity:0;transform:translateX(24px)}72%{opacity:0;transform:translateX(24px)}79%{opacity:1;transform:none}100%{opacity:1;transform:none}}.a6{animation:a6 14s ease-in-out infinite;}@keyframes a7{0%{transform:none}36%{transform:none}38%{transform:scale(.8)}41%{transform:scale(1.12)}47%{transform:none}100%{transform:none}}.a7{animation:a7 14s ease-in-out infinite;}@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>
+<defs><radialGradient id="g" cx="1" cy="0" r="1"><stop offset="0" stop-color="#8A6410" stop-opacity=".22"/><stop offset="1" stop-color="#8A6410" stop-opacity="0"/></radialGradient></defs>
+<rect x="1" y="1" width="798" height="538" rx="24" fill="#ffffff"/>
+<rect x="1" y="1" width="798" height="538" rx="24" fill="url(#g)" stroke="#d0d7de" stroke-width="2"/>
+<rect x="28" y="28" width="356" height="484" rx="26" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="52" y="74" class="s" font-size="22" font-weight="600" fill="#55606b">Sobrou em nov 2026</text>
+<text x="52" y="128" class="s" font-size="48" font-weight="700" fill="#1f2328" letter-spacing="-1">R$ 2.509,70</text>
+<text x="52" y="172" class="s" font-size="22" fill="#55606b">Gastos</text>
+<text x="360" y="172" class="s" font-size="22" font-weight="700" text-anchor="end" fill="#cf222e">R$ 2.140,30</text>
+<text x="52" y="206" class="s" font-size="22" fill="#55606b">Entradas</text>
+<text x="360" y="206" class="s" font-size="22" font-weight="700" text-anchor="end" fill="#1a7f37">R$ 4.650,00</text>
+<path d="M52 230H360" fill="none" stroke="#d0d7de" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="52" y="268" class="s" font-size="24" font-weight="700" fill="#1f2328">Seu mês, dia a dia</text>
+<rect x="52" y="288" width="38" height="38" rx="9" fill="#eaeef2"/>
+<rect x="96" y="288" width="38" height="38" rx="9" fill="#eaeef2"/>
+<rect x="140" y="288" width="38" height="38" rx="9" fill="#eaeef2"/>
+<rect x="184" y="288" width="38" height="38" rx="9" fill="#eaeef2"/>
+<rect x="228" y="288" width="38" height="38" rx="9" fill="#eaeef2"/>
+<rect x="272" y="288" width="38" height="38" rx="9" fill="#eaeef2"/>
+<rect x="316" y="288" width="38" height="38" rx="9" fill="#eaeef2"/>
+<rect x="52" y="332" width="38" height="38" rx="9" fill="#eaeef2"/>
+<rect x="52" y="332" width="38" height="38" rx="9" fill="#8A6410" fill-opacity="0.9"/>
+<rect x="96" y="332" width="38" height="38" rx="9" fill="#eaeef2"/>
+<rect x="96" y="332" width="38" height="38" rx="9" fill="#8A6410" fill-opacity="0.55"/>
+<rect x="140" y="332" width="38" height="38" rx="9" fill="#eaeef2"/>
+<rect x="184" y="332" width="38" height="38" rx="9" fill="#eaeef2"/>
+<rect x="184" y="332" width="38" height="38" rx="9" fill="#8A6410" fill-opacity="0.3"/>
+<rect x="228" y="332" width="38" height="38" rx="9" fill="#eaeef2"/>
+<rect x="272" y="332" width="38" height="38" rx="9" fill="#eaeef2"/>
+<rect x="316" y="332" width="38" height="38" rx="9" fill="#eaeef2"/>
+<g class="a1">
+<rect x="52" y="406" width="308" height="76" rx="20" fill="#8f4e00" fill-opacity="0.16"/>
+<path d="M74 436l5 5 9-10M74 456l5 5 9-10M98 437h14M98 457h14" fill="none" stroke="#8f4e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="126" y="436" class="s" font-size="22" font-weight="700" fill="#8f4e00">3 transações</text>
+<text x="126" y="464" class="s" font-size="22" font-weight="700" fill="#8f4e00">esperando você</text>
+</g>
+<text x="412" y="74" class="s" font-size="26" font-weight="700" fill="#1f2328">Revisar categorias</text>
+<g class="a2">
+<rect x="412" y="96" width="360" height="130" rx="22" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="432" y="134" class="s" font-size="22" font-weight="600" fill="#1f2328">IMOBILIARIA EXEMPLO</text>
+<text x="432" y="168" class="s" font-size="24" font-weight="700" fill="#1f2328">R$ 1.200,00</text>
+<rect x="432" y="180" width="104" height="34" rx="17" fill="#8A6410" fill-opacity="0.16"/>
+<text x="445" y="204" class="s" font-size="22" font-weight="600" fill="#684c0c">Aluguel</text>
+<g class="b a3">
+<circle cx="732" cy="176" r="26" fill="#1a7f37" fill-opacity="0.18"/>
+<path d="M721 177l8 8 15-17" fill="none" stroke="#1a7f37" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g>
+<g class="a4">
+<rect x="412" y="238" width="360" height="130" rx="22" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="432" y="276" class="s" font-size="22" font-weight="600" fill="#1f2328">FATURA CARTAO</text>
+<text x="432" y="310" class="s" font-size="24" font-weight="700" fill="#1f2328">R$ 850,40</text>
+<rect x="432" y="322" width="194" height="34" rx="17" fill="#8A6410" fill-opacity="0.16"/>
+<text x="445" y="346" class="s" font-size="22" font-weight="600" fill="#684c0c">Boletos e faturas</text>
+<g class="b a5">
+<circle cx="732" cy="318" r="26" fill="#1a7f37" fill-opacity="0.18"/>
+<path d="M721 319l8 8 15-17" fill="none" stroke="#1a7f37" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g>
+<g class="a6">
+<rect x="412" y="380" width="360" height="130" rx="22" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="432" y="418" class="s" font-size="22" font-weight="600" fill="#1f2328">MERCADO EXEMPLO</text>
+<text x="432" y="452" class="s" font-size="24" font-weight="700" fill="#1f2328">R$ 89,90</text>
+<rect x="432" y="464" width="114" height="34" rx="17" fill="#8A6410" fill-opacity="0.16"/>
+<text x="445" y="488" class="s" font-size="22" font-weight="600" fill="#684c0c">Mercado</text>
+<g class="b a7">
+<circle cx="732" cy="460" r="26" fill="#1a7f37" fill-opacity="0.18"/>
+<path d="M721 461l8 8 15-17" fill="none" stroke="#1a7f37" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g>
+</svg>

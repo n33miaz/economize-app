@@ -88,7 +88,14 @@ export async function biometricSupport(): Promise<BiometricSupport> {
   try {
     const has =
       await window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
-    if (!has) return { available: false, reason: "no-hardware" };
+    if (!has) {
+      // Credencial guardada prova que o leitor existia: sumir agora não pode
+      // desarmar a tranca
+      return {
+        available: false,
+        reason: readStorage(CREDENTIAL_KEY) ? "not-enrolled" : "no-hardware",
+      };
+    }
     return { available: true };
   } catch {
     return { available: false, reason: "unsupported" };

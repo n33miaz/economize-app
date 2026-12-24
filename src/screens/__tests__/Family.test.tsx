@@ -51,7 +51,7 @@ const CASA = {
     {
       id: "m1",
       userId: "u1",
-      name: "Neemias Cormino Manso",
+      name: "Bruno Oliveira Silva",
       role: "OWNER",
       joinedAt: "2026-09-07T14:31:17Z",
       shareScope: "TRANSACTIONS",
@@ -60,7 +60,7 @@ const CASA = {
     {
       id: "m2",
       userId: "u2",
-      name: "Alice dos Santos Araujo",
+      name: "Clara dos Anjos Lima",
       role: "MEMBER",
       joinedAt: "2026-09-07T14:31:18Z",
       shareScope: "TRANSACTIONS",
@@ -127,7 +127,7 @@ describe("Família", () => {
     const { getByText } = montar();
 
     await waitFor(() => expect(getByText("Casa Salada")).toBeTruthy());
-    expect(getByText("Alice dos Santos Araujo")).toBeTruthy();
+    expect(getByText("Clara dos Anjos Lima")).toBeTruthy();
   });
 
   it("busca a casa ao abrir", async () => {

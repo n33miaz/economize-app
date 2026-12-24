@@ -66,8 +66,8 @@ const METRICAS: Metrics = {
 
 const EU = {
   id: "u1",
-  name: "Neemias Cormino Manso",
-  email: "ncormino@gmail.com",
+  name: "Bruno Oliveira Silva",
+  email: "bruno.silva@example.com",
   createdAt: "2026-02-26T20:17:08Z",
   lastLoginAt: "2026-09-07T12:22:26Z",
   mustChangePassword: false,

@@ -1,13 +1,5 @@
 import React, { useEffect, useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
-import X from "lucide-react-native/dist/esm/icons/x";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 
 import type { AccountInvoice, ConnectorAccount } from "../services/api";
 import {
@@ -20,6 +12,7 @@ import * as Haptics from "../utils/haptics";
 import { accountDisplayName } from "../utils/accounts";
 import { formatBRL, parseAmount } from "../utils/money";
 import CustomModal from "./CustomModal";
+import { SheetCaption, SheetHeader, SheetMoneyField, SheetSubmitButton } from "./SheetParts";
 
 interface InvoiceReserveSheetProps {
   visible: boolean;
@@ -138,31 +131,11 @@ export default function InvoiceReserveSheet({
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={SHEET_PADDING}
         >
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              marginBottom: spacing[3],
-            }}
-          >
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: t.text.primary, fontSize: 16, fontWeight: "800" }}>
-                Dinheiro separado
-              </Text>
-              <Text style={{ color: t.text.tertiary, fontSize: 12, marginTop: 2 }}>
-                Fatura de {formatBRL(invoice.total)}
-                {invoice.open ? " · ainda em aberto" : ""}
-              </Text>
-            </View>
-            <Pressable
-              onPress={onClose}
-              accessibilityRole="button"
-              accessibilityLabel="Fechar"
-              hitSlop={8}
-            >
-              <X size={20} color={t.text.tertiary} />
-            </Pressable>
-          </View>
+          <SheetHeader
+            title="Dinheiro separado"
+            subtitle={`Fatura de ${formatBRL(invoice.total)}${invoice.open ? " · ainda em aberto" : ""}`}
+            onClose={onClose}
+          />
 
           <Text style={{ color: t.text.secondary, fontSize: 12, lineHeight: 17 }}>
             Nada sai da sua conta e nenhum lançamento é criado — o extrato
@@ -170,50 +143,10 @@ export default function InvoiceReserveSheet({
             destino, para ela não aparecer como dinheiro livre.
           </Text>
 
-          <Text
-            style={{
-              color: t.text.tertiary,
-              fontSize: 10,
-              fontWeight: "700",
-              textTransform: "uppercase",
-              letterSpacing: 0.5,
-              marginTop: spacing[4],
-            }}
-          >
-            Quanto
-          </Text>
-          <TextInput
-            value={amount}
-            onChangeText={setAmount}
-            keyboardType="decimal-pad"
-            accessibilityLabel="Valor separado"
-            placeholder="0,00"
-            placeholderTextColor={t.text.tertiary}
-            style={{
-              color: t.text.primary,
-              fontSize: 18,
-              fontWeight: "700",
-              borderWidth: 1,
-              borderColor: t.border.subtle,
-              borderRadius: radius.lg,
-              paddingHorizontal: spacing[3],
-              paddingVertical: spacing[3],
-              marginTop: spacing[2],
-            }}
-          />
+          <SheetCaption>Quanto</SheetCaption>
+          <SheetMoneyField value={amount} onChangeText={setAmount} label="Valor separado" />
 
-          <Text
-            style={{
-              color: t.text.tertiary,
-              fontSize: 10,
-              fontWeight: "700",
-              textTransform: "uppercase",
-              letterSpacing: 0.5,
-              marginTop: spacing[4],
-            }}
-          >
-            Onde está
-          </Text>
+          <SheetCaption>Onde está</SheetCaption>
           <Text style={{ color: t.text.tertiary, fontSize: 11, marginTop: 2 }}>
             Opcional — dá para separar fora do que o app enxerga.
           </Text>
@@ -240,18 +173,7 @@ export default function InvoiceReserveSheet({
             ))}
           </View>
 
-          <Text
-            style={{
-              color: t.text.tertiary,
-              fontSize: 10,
-              fontWeight: "700",
-              textTransform: "uppercase",
-              letterSpacing: 0.5,
-              marginTop: spacing[4],
-            }}
-          >
-            Anotação
-          </Text>
+          <SheetCaption>Anotação</SheetCaption>
           <TextInput
             value={note}
             onChangeText={setNote}
@@ -279,30 +201,12 @@ export default function InvoiceReserveSheet({
             </Text>
           ) : null}
 
-          <Pressable
+          <SheetSubmitButton
+            label="Guardar o valor separado"
+            text="Guardar"
+            busy={isSaving}
             onPress={submit}
-            disabled={isSaving}
-            accessibilityRole="button"
-            accessibilityLabel="Guardar o valor separado"
-            accessibilityState={{ disabled: isSaving }}
-            style={{
-              height: 48,
-              borderRadius: radius.xl,
-              alignItems: "center",
-              justifyContent: "center",
-              backgroundColor: t.accent.neon,
-              opacity: isSaving ? 0.5 : 1,
-              marginTop: spacing[4],
-            }}
-          >
-            {isSaving ? (
-              <ActivityIndicator size="small" color={t.text.inverse} />
-            ) : (
-              <Text style={{ color: t.text.inverse, fontWeight: "700", fontSize: 14 }}>
-                Guardar
-              </Text>
-            )}
-          </Pressable>
+          />
 
           {existing ? (
             <Pressable

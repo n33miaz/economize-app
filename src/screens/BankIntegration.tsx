@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ActivityIndicator,
   View,
@@ -60,7 +66,17 @@ import {
   usePreferencesStore,
 } from "../store/preferencesStore";
 import { useToastStore } from "../store/toastStore";
-import { askConfirm } from "../store/confirmStore";
+import {
+  askConfirm,
+  useConfirmStore,
+  type ConfirmOptions,
+} from "../store/confirmStore";
+import { useAuthStore } from "../store/authStore";
+import { useAppUnlocked } from "../components/BiometricGate";
+import {
+  formatoPelaUri,
+  nomeDoArquivoRecebido,
+} from "../utils/arquivoRecebido";
 import PageContainer from "../components/PageContainer";
 import ActionRow from "../components/ActionRow";
 import BalanceCheckNotice from "../components/BalanceCheckNotice";
@@ -326,6 +342,9 @@ export default function BankIntegration() {
   const arquivoRecebido = useBankStore((s) => s.arquivoRecebido);
   const importarArquivoRecebido = useBankStore(
     (s) => s.importarArquivoRecebido,
+  );
+  const descartarArquivoRecebido = useBankStore(
+    (s) => s.descartarArquivoRecebido,
   );
   // Transação aberta em detalhe: é por ali que o apelido se edita e se limpa
   const [detailTx, setDetailTx] = useState<BankTransaction | null>(null);
@@ -863,15 +882,50 @@ export default function BankIntegration() {
   const handleImport = () => executarImportacao(importStatement);
 
   // O arquivo que chegou de fora. Quem o recebeu foi o `Linking`, lá na raiz da
-  // navegação, que o parqueou no store e trouxe a pessoa até aqui — esta tela é
-  // a única que sabe contar o que aconteceu com um arquivo. Envia sozinho, sem
-  // pedir confirmação: escolher "Abrir com › Economize!" JÁ é a confirmação, e
-  // uma segunda pergunta depois do gesto só atrasa. O store tira o arquivo da
-  // fila antes de enviar, então este efeito não repete.
+  // navegação, que o parqueou no store e trouxe a pessoa até aqui. Nada sobe sem
+  // resposta: qualquer app pode mandar um "abrir com", então o gesto de fora não
+  // vale como confirmação. A pergunta só existe com sessão e app destrancado, e
+  // o diálogo mora FORA da tranca — por isso a limpeza o fecha (sem responder
+  // por ninguém) quando o app tranca, e o arquivo continua na fila.
+  const temSessao = useAuthStore((s) => Boolean(s.token));
+  const liberado = useAppUnlocked();
+  // Lido na hora do toque, e não pela closure de quando a pergunta nasceu
+  const liberadoAgora = useRef(liberado);
+  liberadoAgora.current = liberado;
+  const importarRef = useRef(executarImportacao);
+  importarRef.current = executarImportacao;
   useEffect(() => {
-    if (!arquivoRecebido) return;
-    void executarImportacao(importarArquivoRecebido);
-  }, [arquivoRecebido, importarArquivoRecebido, executarImportacao]);
+    // Durante outra importação a pergunta espera: o "sim" seria engolido pela
+    // trava de reentrância
+    if (!arquivoRecebido || !temSessao || !liberado || isImporting) return;
+    const formato = formatoPelaUri(arquivoRecebido);
+    const nome = formato
+      ? nomeDoArquivoRecebido(arquivoRecebido, formato)
+      : "o arquivo recebido";
+    const pergunta: ConfirmOptions = {
+      title: `Importar ${nome}?`,
+      confirmLabel: "Importar",
+      cancelLabel: "Cancelar",
+      onConfirm: () => {
+        if (!liberadoAgora.current || !useAuthStore.getState().token) return;
+        // Sem `await`: o diálogo não fica preso ao tempo do envio
+        void importarRef.current(importarArquivoRecebido);
+      },
+      onCancel: descartarArquivoRecebido,
+    };
+    askConfirm(pergunta);
+    return () => {
+      const dialogo = useConfirmStore.getState();
+      if (dialogo.request === pergunta) dialogo.reset();
+    };
+  }, [
+    arquivoRecebido,
+    temSessao,
+    liberado,
+    isImporting,
+    importarArquivoRecebido,
+    descartarArquivoRecebido,
+  ]);
 
   // Cor de cada número, pelo tom que o escopo declarou. O crédito de cartão é
   // NEUTRO: pintá-lo com chart.up é a versão visual de chamá-lo de receita, e

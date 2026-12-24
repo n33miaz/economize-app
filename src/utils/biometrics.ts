@@ -34,8 +34,8 @@ export async function biometricSupport(): Promise<BiometricSupport> {
     if (!enrolled) return { available: false, reason: "not-enrolled" };
     return { available: true };
   } catch {
-    // Aparelho que rejeita a consulta é indistinguível de aparelho sem
-    // hardware para quem chama: os dois significam "não ofereça"
+    // Consulta que falha NÃO é falta de hardware: quem oferece a biometria
+    // trata as duas igual, mas a tranca só se desarma com "no-hardware"
     return { available: false, reason: "unsupported" };
   }
 }
