@@ -3,9 +3,12 @@ import * as FileSystem from "expo-file-system";
 
 import { getApiErrorStatus } from "../../services/api";
 import { useAuthStore } from "../../store/authStore";
+import { useFavoritesStore } from "../../store/favoritesStore";
 import { waitForServer } from "../../store/serverStore";
+import { useToastStore } from "../../store/toastStore";
 import { useVersionStore } from "../../store/versionStore";
 import { downloadMyData } from "../myDataExport";
+import { userKeyFromToken } from "../sessionIdentity";
 
 jest.mock("expo-file-system", () => ({
   cacheDirectory: "file:///cache/",
@@ -179,6 +182,40 @@ describe("downloadMyData no aparelho", () => {
     expect(useAuthStore.getState().token).toBeNull();
     expect(fs.deleteAsync).toHaveBeenCalled();
   });
+
+  it.each([
+    ["vencido: sessão expirada, e a marca fica", -60, true],
+    ["ainda válido: encerra sem afirmar a exclusão", 60, false],
+  ])(
+    "401 com uma exclusão sem resposta, token %s",
+    async (_caso, segundos, vencido) => {
+      plataforma("android");
+      const exp = Math.floor(Date.now() / 1000) + segundos;
+      mockToken = `h.${Buffer.from(
+        JSON.stringify({ sub: "ana@example.com", exp }),
+      ).toString("base64url")}.s`;
+      const conta = userKeyFromToken(mockToken);
+      useAuthStore.setState({ token: mockToken, pendingDeletion: conta });
+      useFavoritesStore.setState({ favorites: ["USD"] });
+      useToastStore.getState().reset();
+      fs.downloadAsync.mockResolvedValue({ status: 401 });
+
+      await expect(downloadMyData()).rejects.toBeTruthy();
+
+      expect(useAuthStore.getState().token).toBeNull();
+      expect(useAuthStore.getState().pendingDeletion).toBe(
+        vencido ? conta : null,
+      );
+      expect(useFavoritesStore.getState().favorites).toEqual(
+        vencido ? ["USD"] : [],
+      );
+      expect(useToastStore.getState().message).toMatch(
+        vencido
+          ? /^Sua sessão expirou/
+          : /^Sessão encerrada depois do pedido de exclusão/,
+      );
+    },
+  );
 
   it("401 de quem saiu não encerra a sessão de quem entrou", async () => {
     plataforma("android");

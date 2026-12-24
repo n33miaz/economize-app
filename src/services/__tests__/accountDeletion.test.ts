@@ -9,9 +9,11 @@ import * as SecureStore from "expo-secure-store";
 import { decideDeletion } from "../accountDeletion";
 import api, { deleteMyAccount } from "../api";
 import { describeSaveFailure } from "../requestFailure";
+import { useAiStore } from "../../store/aiStore";
 import { useAuthStore } from "../../store/authStore";
 import { useFavoritesStore } from "../../store/favoritesStore";
 import { useToastStore } from "../../store/toastStore";
+import { readDeviceToken, saveDeviceToken } from "../../utils/deviceIdentity";
 import { userKeyFromToken } from "../../utils/sessionIdentity";
 
 jest.mock("../../store/serverStore", () => ({
@@ -24,10 +26,13 @@ const jwt = (sub: string, serie = "1") =>
 const ANA = jwt("ana@example.com");
 const BIA = jwt("bia@example.com");
 const CHAVE_ANA = userKeyFromToken(ANA);
-const EXCLUIDA = "Sua conta foi excluída.";
+const ENCERRADA =
+  "Sessão encerrada depois do pedido de exclusão. Se a conta ainda existir, entre de novo e repita o pedido.";
+const DIA_MS = 24 * 60 * 60 * 1000;
 
 type Resposta = number | "timeout" | Promise<number>;
 let respostas: Record<string, Resposta>;
+let tokenDoLogin = ANA;
 const original = api.defaults.adapter;
 const cofre = SecureStore.setItemAsync as jest.Mock;
 
@@ -37,7 +42,7 @@ const adaptador = async (config: InternalAxiosRequestConfig) => {
     throw new AxiosError("timeout", "ECONNABORTED", config);
   }
   const response = {
-    data: { token: ANA, name: "Ana" },
+    data: { token: tokenDoLogin, name: "Ana" },
     status,
     statusText: "",
     headers: {},
@@ -68,6 +73,7 @@ const noDisco = () => {
 
 beforeEach(() => {
   respostas = { "get /users/me": 401 };
+  tokenDoLogin = ANA;
   api.defaults.adapter = adaptador as never;
   cofre.mockReset().mockResolvedValue(undefined);
   (SecureStore.deleteItemAsync as jest.Mock).mockClear();
@@ -82,13 +88,37 @@ afterAll(() => {
 describe("decideDeletion: a decisão inteira", () => {
   const EU = "eu";
   const OUTRA = "outra";
+  const VALIDO = false;
+  const VENCIDO = true;
+  // [situação, veio da exclusão?, token do pedido, marca antes, marca depois, fim]
+  it.each([
+    ["1ª tentativa", true, VALIDO, null, null, "expired"],
+    ["1ª tentativa", true, VENCIDO, null, null, "expired"],
+    ["repetição de uma tentativa sem resposta", true, VALIDO, EU, null, "unconfirmed"],
+    ["repetição de uma tentativa sem resposta", true, VENCIDO, EU, EU, "expired"],
+    ["outro pedido, sem marca", false, VALIDO, null, null, "expired"],
+    ["outro pedido, sem marca", false, VENCIDO, null, null, "expired"],
+    ["outro pedido, com a marca", false, VALIDO, EU, null, "unconfirmed"],
+    ["outro pedido, com a marca", false, VENCIDO, EU, EU, "expired"],
+    ["outro pedido, marca de outra conta", false, VALIDO, OUTRA, OUTRA, "expired"],
+    ["outro pedido, marca de outra conta", false, VENCIDO, OUTRA, OUTRA, "expired"],
+  ] as const)(
+    "401: %s (exclusão: %s, token vencido: %s)",
+    (_, deletion, tokenExpired, before, mark, end) => {
+      expect(
+        decideDeletion({
+          deletion,
+          status: 401,
+          before,
+          account: EU,
+          tokenExpired,
+        }),
+      ).toEqual({ mark, end });
+    },
+  );
+
   // [situação, veio da exclusão?, status, marca antes, marca depois, fim da sessão]
   it.each([
-    ["1ª tentativa, 401 nela mesma", true, 401, null, null, "expired"],
-    ["tentativa anterior sem resposta, 401 na nova", true, 401, EU, null, "deleted"],
-    ["exclusão sem resposta, 401 em outro pedido", false, 401, EU, null, "deleted"],
-    ["sem exclusão, 401 em outro pedido", false, 401, null, null, "expired"],
-    ["exclusão de outra conta, 401 nesta", false, 401, OUTRA, OUTRA, "expired"],
     ["sem exclusão, 403 em outro pedido", false, 403, null, null, "expired"],
     ["1ª tentativa, 400", true, 400, null, null, null],
     ["1ª tentativa, 403", true, 403, null, null, null],
@@ -131,7 +161,7 @@ describe("exclusão da conta sem resposta", () => {
     expect(envio).toHaveBeenCalledTimes(1);
   });
 
-  it("depois de um timeout, o 401 seguinte limpa o aparelho", async () => {
+  it("depois de um timeout, o 401 seguinte limpa o aparelho, sem afirmar a exclusão", async () => {
     respostas["delete /users/me"] = "timeout";
     await expect(deleteMyAccount("senha")).rejects.toBeInstanceOf(AxiosError);
     expect(useAuthStore.getState().token).toBe(ANA);
@@ -150,7 +180,7 @@ describe("exclusão da conta sem resposta", () => {
     expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith(
       "_economize_device_token",
     );
-    expect(aviso()).toBe(EXCLUIDA);
+    expect(aviso()).toBe(ENCERRADA);
   });
 
   it("o 401 de outro pedido durante a exclusão limpa o aparelho", async () => {
@@ -161,33 +191,103 @@ describe("exclusão da conta sem resposta", () => {
 
     await api.get("/users/me").catch(() => {});
     expect(favoritos()).toEqual([]);
-    expect(aviso()).toBe(EXCLUIDA);
+    expect(aviso()).toBe(ENCERRADA);
 
     responder(204);
     await expect(exclusao).resolves.toMatchObject({ sessionEnded: true });
     expect(useAuthStore.getState().lastUserKey).toBeNull();
-    expect(aviso()).toBe(EXCLUIDA);
+    expect(aviso()).toBe(ENCERRADA);
   });
 
-  it("a marca sobrevive a fechar o app, e o 401 da abertura limpa", async () => {
-    respostas["delete /users/me"] = "timeout";
-    await deleteMyAccount("senha").catch(() => {});
-    const disco = JSON.stringify({ state: noDisco(), version: 0 });
+  describe("o app é fechado e aberto de novo", () => {
+    const lerCofre = SecureStore.getItemAsync as jest.Mock;
+    const apagarDoCofre = SecureStore.deleteItemAsync as jest.Mock;
+    const conversa = () => useAiStore.getState().messages.map((m) => m.text);
+    let guardado: Map<string, string>;
+    let relogio: jest.SpyInstance;
+    let agora: number;
 
-    useAuthStore.setState({
-      token: null,
-      lastUserKey: null,
-      pendingDeletion: null,
+    /** Um token de 24 horas, emitido agora, como o do servidor. */
+    const tokenDeUmDia = () =>
+      `h.${Buffer.from(
+        JSON.stringify({
+          sub: "ana@example.com",
+          exp: Math.floor((agora + DIA_MS) / 1000),
+        }),
+      ).toString("base64url")}.s`;
+
+    beforeEach(() => {
+      guardado = new Map();
+      cofre.mockImplementation(async (k, v) => void guardado.set(k, v));
+      lerCofre.mockImplementation(async (k) => guardado.get(k) ?? null);
+      apagarDoCofre.mockImplementation(async (k) => void guardado.delete(k));
+      agora = 1_800_000_000_000;
+      relogio = jest.spyOn(Date, "now").mockImplementation(() => agora);
     });
-    (SecureStore.getItemAsync as jest.Mock).mockResolvedValueOnce(disco);
-    await useAuthStore.persist.rehydrate();
-    expect(useAuthStore.getState().token).toBe(ANA);
-    expect(marca()).toBe(CHAVE_ANA);
+    afterEach(() => {
+      relogio.mockRestore();
+      lerCofre.mockReset().mockResolvedValue(null);
+      apagarDoCofre.mockReset().mockResolvedValue(undefined);
+    });
 
-    await api.get("/users/me").catch(() => {});
+    /** Entra, pede a exclusão sem rede, fecha o app e abre `depois` ms após entrar. */
+    const excluirSemRedeEReabrir = async (depois: number) => {
+      const token = tokenDeUmDia();
+      entrar(token);
+      await saveDeviceToken("aparelho-conhecido");
+      useAiStore.setState({
+        messages: [{ id: "1", text: "oi, Nino", isUser: true, timestamp: agora }],
+      });
+      respostas["delete /users/me"] = "timeout";
+      await deleteMyAccount("senha").catch(() => {});
 
-    expect(favoritos()).toEqual([]);
-    expect(aviso()).toBe(EXCLUIDA);
+      const disco = guardado.get("_auth_storage")!;
+      useAuthStore.setState({
+        token: null,
+        lastUserKey: null,
+        pendingDeletion: null,
+      });
+      guardado.set("_auth_storage", disco);
+      agora += depois;
+      await useAuthStore.persist.rehydrate();
+      expect(useAuthStore.getState().token).toBe(token);
+      expect(marca()).toBe(CHAVE_ANA);
+
+      await api.get("/users/me").catch(() => {});
+      expect(useAuthStore.getState().token).toBeNull();
+    };
+
+    it("token vencido: o 401 da abertura é sessão expirada, e nada é apagado", async () => {
+      await excluirSemRedeEReabrir(DIA_MS + 60_000);
+
+      expect(aviso()).toMatch(/sessão expirou/);
+      expect(marca()).toBe(CHAVE_ANA);
+      expect(conversa()).toEqual(["oi, Nino"]);
+      expect(favoritos()).toEqual(["USD"]);
+      expect(await readDeviceToken()).toBe("aparelho-conhecido");
+
+      tokenDoLogin = tokenDeUmDia();
+      respostas["post /auth/login"] = 200;
+      respostas["get /users/me"] = 200;
+      await useAuthStore.getState().login("ana@example.com", "senha");
+      await api.get("/users/me");
+
+      expect(marca()).toBeNull();
+      expect(noDisco().pendingDeletion).toBeNull();
+      expect(conversa()).toEqual(["oi, Nino"]);
+      expect(favoritos()).toEqual(["USD"]);
+      expect(await readDeviceToken()).toBe("aparelho-conhecido");
+    });
+
+    it("token ainda válido: a marca sobrevive a fechar o app, e o 401 da abertura limpa", async () => {
+      await excluirSemRedeEReabrir(60_000);
+
+      expect(aviso()).toBe(ENCERRADA);
+      expect(marca()).toBeNull();
+      expect(conversa()).not.toContain("oi, Nino");
+      expect(favoritos()).toEqual([]);
+      expect(await readDeviceToken()).toBeNull();
+    });
   });
 
   it.each([400, 403, 409, 426, 429])(
@@ -217,7 +317,7 @@ describe("exclusão da conta sem resposta", () => {
     expect(aviso()).toMatch(/sessão expirou/);
   });
 
-  it("o 401 da segunda tentativa confirma a primeira, que ficou sem resposta", async () => {
+  it("o 401 da segunda tentativa, com o token válido, limpa o aparelho", async () => {
     respostas["delete /users/me"] = "timeout";
     await deleteMyAccount("senha").catch(() => {});
     respostas["delete /users/me"] = 401;
@@ -226,7 +326,7 @@ describe("exclusão da conta sem resposta", () => {
     expect(useAuthStore.getState().token).toBeNull();
     expect(marca()).toBeNull();
     expect(favoritos()).toEqual([]);
-    expect(aviso()).toBe(EXCLUIDA);
+    expect(aviso()).toBe(ENCERRADA);
   });
 
   it.each([426, 429])(

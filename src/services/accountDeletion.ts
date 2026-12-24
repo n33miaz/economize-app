@@ -4,7 +4,9 @@
  *
  * <p>A marca (`pendingDeletion` no authStore) diz de quem é a exclusão que saiu
  * daqui e ficou sem resposta. O servidor exclui a conta e encerra as sessões
- * ANTES de responder: com a marca, um 401 dessa conta é a resposta que faltou.
+ * ANTES de responder: com a marca, um 401 dessa conta PODE ser a resposta que
+ * faltou. Com o token vencido não é: o 401 viria de qualquer jeito. Com ele
+ * ainda válido, também pode ser a saída de todos os aparelhos feita em outro.
  */
 export interface DeletionEvidence {
   /** A resposta é do próprio pedido de exclusão? */
@@ -15,6 +17,11 @@ export interface DeletionEvidence {
   before: string | null;
   /** A conta que fez o pedido. */
   account: string | null;
+  /**
+   * O token do pedido já tinha vencido quando a recusa chegou? Só pesa no 401;
+   * vazio conta como não vencido.
+   */
+  tokenExpired?: boolean;
 }
 
 export interface DeletionDecision {
@@ -22,9 +29,10 @@ export interface DeletionDecision {
   mark: string | null;
   /**
    * null = a sessão continua. "expired" = encerra e guarda os dados locais para
-   * a volta da pessoa. "deleted" = encerra e apaga: não há volta.
+   * a volta da pessoa. "unconfirmed" = encerra e apaga: a exclusão pode ter
+   * acontecido, mas ninguém confirmou.
    */
-  end: "deleted" | "expired" | null;
+  end: "unconfirmed" | "expired" | null;
 }
 
 export function decideDeletion({
@@ -32,12 +40,13 @@ export function decideDeletion({
   status,
   before,
   account,
+  tokenExpired = false,
 }: DeletionEvidence): DeletionDecision {
   const unanswered = before !== null && before === account;
 
   if (status === 401) {
-    return unanswered
-      ? { mark: null, end: "deleted" }
+    return unanswered && !tokenExpired
+      ? { mark: null, end: "unconfirmed" }
       : { mark: before, end: "expired" };
   }
   if (status === 403 && !deletion) return { mark: before, end: "expired" };

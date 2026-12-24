@@ -6,7 +6,7 @@ import * as DocumentPicker from "expo-document-picker";
 import { useToastStore } from "../store/toastStore";
 import { healthUrlFrom, waitForServer } from "../store/serverStore";
 import { APP_VERSION, platformHeader, versionHeaders } from "../utils/appVersion";
-import { userKeyFromToken } from "../utils/sessionIdentity";
+import { isTokenExpired, userKeyFromToken } from "../utils/sessionIdentity";
 import { decideDeletion } from "./accountDeletion";
 import type { AnalysisRange } from "../utils/cycleWindow";
 import {
@@ -215,14 +215,15 @@ export function settleGlobalRefusal(
     status: failure.status,
     before: deletion ? deletionMarkBefore : auth.pendingDeletion,
     account: userKeyFromToken(sentWith),
+    tokenExpired: isTokenExpired(sentWith),
   });
   if (end === null) return null;
 
-  if (end === "deleted") {
+  if (end === "unconfirmed") {
     const { forgetDeletedAccount } = require("../utils/localData");
     // A sessão (e a marca) cai na hora; o resto é disco, e não rejeita
     void forgetDeletedAccount();
-    showToast(ACCOUNT_DELETED_MESSAGE, "success");
+    showToast(DELETION_UNCONFIRMED_MESSAGE, "warning");
     // Sessão encerrada, e não 401: "sua sessão expirou" por cima deste aviso
     // contaria outra história
     return new SessionEndedError();
@@ -1937,7 +1938,15 @@ export const logoutAllSessions = async (): Promise<void> => {
 
 // --- Meus dados (LGPD) ---
 
+/** Só para a resposta do servidor que confirma a exclusão. */
 export const ACCOUNT_DELETED_MESSAGE = "Sua conta foi excluída.";
+
+/**
+ * A sessão acabou depois de um pedido de exclusão sem resposta: pode ter sido
+ * ele, ou uma saída feita em outro aparelho.
+ */
+const DELETION_UNCONFIRMED_MESSAGE =
+  "Sessão encerrada depois do pedido de exclusão. Se a conta ainda existir, entre de novo e repita o pedido.";
 
 /** Nome sugerido para o ZIP; o servidor manda o mesmo no Content-Disposition. */
 export const myDataFileName = (today: Date = new Date()): string =>
@@ -2010,7 +2019,13 @@ export const deleteMyAccount = async (
     // A sessão já acabou: a marca que ficou é a certa
     if (isSessionEnded(error)) throw error;
     const status = getApiErrorStatus(error);
-    const { mark } = decideDeletion({ deletion: true, status, before, account });
+    const { mark } = decideDeletion({
+      deletion: true,
+      status,
+      before,
+      account,
+      tokenExpired: isTokenExpired(token),
+    });
     void setPendingDeletion(mark);
     // Aqui o 403 não encerra a sessão. Sem motivo no corpo, a leitura comum
     // diria "sua sessão expirou"; assim vale a frase de quem pediu
