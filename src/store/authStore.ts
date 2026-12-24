@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { decideDeletion } from "../services/accountDeletion";
 import api from "../services/api";
 import {
   deviceLabel,
@@ -43,6 +44,16 @@ interface AuthState {
    * conversa e os favoritos guardados aqui são de quem está entrando.
    */
   lastUserKey: string | null;
+  /**
+   * De quem é a exclusão de conta que saiu daqui e ainda não teve resposta (o
+   * mesmo resumo do `lastUserKey`). O servidor exclui a conta e encerra as
+   * sessões ANTES de responder: com a marca, o 401 dessa conta é lido como a
+   * resposta que não chegou. Vai para o disco com o token, e sobrevive a
+   * fechar o app e à sessão vencida; quem sai à mão a resolve no `logout`.
+   */
+  pendingDeletion: string | null;
+  /** Grava a marca que `decideDeletion` mandou; resolve com ela no disco. */
+  setPendingDeletion: (mark: string | null) => Promise<void>;
   login: (
     email: string,
     password: string,
@@ -61,9 +72,18 @@ interface AuthState {
    */
   renewSession: (token: string, userName: string) => void;
   register: (name: string, email: string, password: string) => Promise<void>;
-  logout: () => void;
+  /**
+   * Encerra a sessão. `"refused"` é só para a recusa do servidor, em que
+   * `decideDeletion` já disse o que fazer com a marca; sem ele, quem saiu foi a
+   * pessoa, e a marca da conta atual limpa o aparelho.
+   */
+  logout: (cause?: "refused") => void;
   clearError: () => void;
 }
+
+/** O servidor acabou de dar um token a esta conta: ela existe. */
+const markAfterNewToken = (before: string | null, account: string | null) =>
+  decideDeletion({ deletion: false, status: 200, before, account }).mark;
 
 /**
  * A ÚNICA porta por onde uma sessão entra no estado: login direto, segundo
@@ -90,13 +110,14 @@ function openSession(token: string, userName: string): void {
   if (userKey === null || userKey !== useAuthStore.getState().lastUserKey) {
     clearPersonalData();
   }
-  useAuthStore.setState({
+  useAuthStore.setState((state) => ({
     token,
     userName,
     lastUserKey: userKey,
+    pendingDeletion: markAfterNewToken(state.pendingDeletion, userKey),
     isLoading: false,
     error: null,
-  });
+  }));
 }
 
 /**
@@ -112,25 +133,44 @@ function openSession(token: string, userName: string): void {
  * aparelho confiável fica em `utils/deviceIdentity` e a escolha da biometria
  * no preferencesStore. `hasHydrated` é recalculado a cada abertura.
  */
-type PersistedAuth = Pick<AuthState, "token" | "userName" | "lastUserKey">;
+type PersistedAuth = Pick<
+  AuthState,
+  "token" | "userName" | "lastUserKey" | "pendingDeletion"
+>;
 
 function pickPersisted(state: Partial<AuthState>): PersistedAuth {
   return {
     token: state.token ?? null,
     userName: state.userName ?? null,
     lastUserKey: state.lastUserKey ?? null,
+    pendingDeletion: state.pendingDeletion ?? null,
   };
 }
 
+// O `set` do zustand não espera o disco. Quem precisa da gravação feita antes
+// de seguir (a marca da exclusão) espera por esta, que é a última
+let lastWrite: Promise<void> = Promise.resolve();
+const trackedStorage = {
+  ...secureStorage,
+  setItem: (key: string, value: string) =>
+    (lastWrite = secureStorage.setItem(key, value)),
+};
+
 export const useAuthStore = create(
   persist<AuthState, [], [], PersistedAuth>(
-    (set) => ({
+    (set, get) => ({
       token: null,
       userName: null,
       isLoading: false,
       error: null,
       hasHydrated: false,
       lastUserKey: null,
+      pendingDeletion: null,
+
+      setPendingDeletion: async (mark) => {
+        set({ pendingDeletion: mark });
+        await lastWrite;
+      },
 
       login: async (email, password, options) => {
         set({ isLoading: true, error: null });
@@ -227,7 +267,8 @@ export const useAuthStore = create(
         // quem entra pode ser outra pessoa. Aqui é a mesma pessoa, no meio do
         // uso, que acabou de trocar a senha — apagar o extrato e a conversa
         // dela seria castigo por ter feito a coisa certa. Grava no mesmo
-        // estado (persistido) que o login grava, e só isso.
+        // estado (persistido) que o login grava, e só isso — a marca de uma
+        // exclusão sem resposta cai como no login: a conta existe.
         //
         // Os pedidos ainda em voo com o token antigo voltam 401 (o servidor
         // já o derrubou), mas o interceptor os vê como de "sessão encerrada"
@@ -238,6 +279,7 @@ export const useAuthStore = create(
           token,
           userName: userName || state.userName,
           lastUserKey: userKey ?? state.lastUserKey,
+          pendingDeletion: markAfterNewToken(state.pendingDeletion, userKey),
           error: null,
         }));
       },
@@ -263,7 +305,20 @@ export const useAuthStore = create(
         }
       },
 
-      logout: () => {
+      logout: (cause) => {
+        const { token, pendingDeletion } = get();
+        // Sair joga o token fora, e com ele o 401 que responderia pela exclusão
+        // sem resposta: o que ele faria é feito agora. A marca de outra conta
+        // não diz nada sobre esta. Import tardio: `localData` importa este store
+        if (
+          cause !== "refused" &&
+          pendingDeletion !== null &&
+          pendingDeletion === userKeyFromToken(token)
+        ) {
+          const { forgetDeletedAccount } = require("../utils/localData");
+          void forgetDeletedAccount();
+          return;
+        }
         // O token cai PRIMEIRO: é ele que faz o interceptor da API descartar
         // as respostas ainda em voo desta sessão, que de outro modo
         // repovoariam os stores logo depois de limpos
@@ -286,7 +341,7 @@ export const useAuthStore = create(
       // podem discordar (nome de uma pessoa, token de outra) e uma ordem de
       // hidratação a coordenar. A migração de quem já estava logado acontece
       // na leitura do adaptador, antes de o merge abaixo ver o resultado
-      storage: createJSONStorage(() => secureStorage),
+      storage: createJSONStorage(() => trackedStorage),
       partialize: (state) => pickPersisted(state),
       // Quem atualizar o app ainda tem no disco o estado inteiro gravado pela
       // versão anterior — talvez com `isLoading: true` de um login

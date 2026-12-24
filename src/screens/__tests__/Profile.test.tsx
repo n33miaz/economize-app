@@ -13,11 +13,14 @@ import { useToastStore } from "../../store/toastStore";
 import { usePlanStore } from "../../store/planStore";
 import { usePreferencesStore } from "../../store/preferencesStore";
 import { useUserStore } from "../../store/userStore";
+import { downloadMyData } from "../../utils/myDataExport";
 
 jest.mock("../../services/api", () => ({
   __esModule: true,
   default: {},
   logoutAllSessions: jest.fn(),
+  getMfaStatus: jest.fn().mockResolvedValue({ enabled: false }),
+  deleteMyAccount: jest.fn(),
   // A leitura real do status: o teste da 404 depende dela
   getApiErrorStatus: (e: { response?: { status?: number } }) =>
     e?.response?.status ?? null,
@@ -25,6 +28,15 @@ jest.mock("../../services/api", () => ({
 
 const mockSairDeTudo = logoutAllSessions as jest.MockedFunction<
   typeof logoutAllSessions
+>;
+
+jest.mock("../../utils/myDataExport", () => ({
+  downloadMyData: jest.fn(),
+  useMyDataExportRunning: () => false,
+}));
+
+const mockBaixarDados = downloadMyData as jest.MockedFunction<
+  typeof downloadMyData
 >;
 
 jest.mock("../../utils/biometrics", () => ({
@@ -261,5 +273,84 @@ describe("Perfil — sair de todos os aparelhos", () => {
     });
 
     expect(mockSairDeTudo).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Perfil — meus dados (LGPD)", () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: "t", userName: "Neemias" } as never);
+    useToastStore.setState({ message: null } as never);
+    mockBaixarDados.mockReset();
+  });
+
+  it("baixar meus dados: falha vira aviso e a sessão fica", async () => {
+    mockBaixarDados.mockRejectedValue({ response: { status: 500 } });
+    const tela = montar();
+    const linha = await waitFor(() => tela.getByLabelText(/^Baixar meus dados/));
+
+    await act(async () => {
+      fireEvent.press(linha);
+    });
+
+    await waitFor(() => expect(useToastStore.getState().message).toBeTruthy());
+    expect(useAuthStore.getState().token).toBe("t");
+  });
+
+  it.each([
+    [
+      "exportação já em andamento (409)",
+      { response: { status: 409 } },
+      /Já existe uma exportação em andamento/,
+    ],
+    [
+      "limite de uso (429)",
+      { response: { status: 429 } },
+      /Muitas solicitações em pouco tempo/,
+    ],
+    [
+      "sem rede",
+      Object.assign(new Error("rede"), { code: "ERR_NETWORK" }),
+      /Verifique a conexão/,
+    ],
+  ])("baixar meus dados: %s tem frase própria", async (_caso, erro, frase) => {
+    mockBaixarDados.mockRejectedValue(erro);
+    const tela = montar();
+    const linha = await waitFor(() => tela.getByLabelText(/^Baixar meus dados/));
+
+    await act(async () => {
+      fireEvent.press(linha);
+    });
+
+    expect(useToastStore.getState().message).toMatch(frase);
+  });
+
+  it.each([401, 426])(
+    "baixar meus dados: %i já foi tratado para o app todo, sem outro aviso",
+    async (status) => {
+      useToastStore.getState().reset();
+      mockBaixarDados.mockRejectedValue({ response: { status } });
+      const tela = montar();
+      const linha = await waitFor(() =>
+        tela.getByLabelText(/^Baixar meus dados/),
+      );
+
+      await act(async () => {
+        fireEvent.press(linha);
+      });
+
+      expect(useToastStore.getState().message).toBe("");
+    },
+  );
+
+  it("excluir minha conta abre a confirmação forte, sem chamar o servidor", async () => {
+    const tela = montar();
+    const linha = await waitFor(() =>
+      tela.getByLabelText(/^Excluir minha conta/),
+    );
+
+    fireEvent.press(linha);
+
+    await waitFor(() => expect(tela.getByText(/É permanente/)).toBeTruthy());
+    expect(tela.getByText("Excluir para sempre")).toBeTruthy();
   });
 });

@@ -28,6 +28,7 @@ jest.mock("../../services/api", () => ({
 jest.mock("expo-file-system", () => ({
   cacheDirectory: "file:///cache/",
   writeAsStringAsync: jest.fn().mockResolvedValue(undefined),
+  makeDirectoryAsync: jest.fn().mockResolvedValue(undefined),
   StorageAccessFramework: {
     requestDirectoryPermissionsAsync: jest.fn(),
     createFileAsync: jest.fn(),
@@ -256,7 +257,7 @@ describe("Opções avançadas", () => {
       await waitFor(() => expect(compartilhar).toHaveBeenCalled());
       const [conteudo] = compartilhar.mock.calls[0];
       expect(conteudo).toMatchObject({
-        url: expect.stringMatching(/^file:\/\/\/cache\/economize-dados-.*\.json$/),
+        url: expect.stringMatching(/^file:\/\/\/cache\/economize-[^/]+\/economize-dados-.*\.json$/),
       });
       // O texto do extrato inteiro pelo share sheet é o que estoura o Binder
       expect(conteudo).not.toHaveProperty("message");

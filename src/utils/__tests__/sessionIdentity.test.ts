@@ -1,4 +1,4 @@
-import { userKeyFromToken } from "../sessionIdentity";
+import { isTokenExpired, userKeyFromToken } from "../sessionIdentity";
 
 const jwtFor = (claims: object) =>
   `h.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.s`;
@@ -54,5 +54,35 @@ describe("userKeyFromToken", () => {
   ])("%s: não dá para saber quem é", (_caso, token) => {
     // null é tratado por quem chama como OUTRA pessoa — na dúvida, apaga
     expect(userKeyFromToken(token)).toBeNull();
+  });
+});
+
+describe("isTokenExpired", () => {
+  const AGORA = 1_800_000_000_000;
+  const EM_SEGUNDOS = AGORA / 1000;
+
+  it.each([
+    ["venceu há um segundo", { exp: EM_SEGUNDOS - 1 }, true],
+    ["vence neste instante", { exp: EM_SEGUNDOS }, true],
+    ["vence daqui a um segundo", { exp: EM_SEGUNDOS + 1 }, false],
+    ["sem `exp`", { sub: "ana@casa.dev" }, false],
+    ["`exp` que não é número", { exp: "ontem" }, false],
+  ])("%s", (_caso, claims, vencido) => {
+    expect(isTokenExpired(jwtFor(claims), AGORA)).toBe(vencido);
+  });
+
+  it.each([
+    ["sem sessão", null],
+    ["token opaco, que não é JWT", "token-opaco"],
+    ["payload que não é JSON", "h.@@@.s"],
+    ["payload que não é um objeto", `h.${Buffer.from("null").toString("base64url")}.s`],
+  ])("%s: conta como não vencido", (_caso, token) => {
+    expect(isTokenExpired(token, AGORA)).toBe(false);
+  });
+
+  it("sem hora informada, usa a do aparelho", () => {
+    const segundos = Math.floor(Date.now() / 1000);
+    expect(isTokenExpired(jwtFor({ exp: segundos - 60 }))).toBe(true);
+    expect(isTokenExpired(jwtFor({ exp: segundos + 60 }))).toBe(false);
   });
 });
