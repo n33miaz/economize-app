@@ -7,12 +7,14 @@ import { useToastStore } from "../store/toastStore";
 import { healthUrlFrom, waitForServer } from "../store/serverStore";
 import { APP_VERSION, platformHeader, versionHeaders } from "../utils/appVersion";
 import { userKeyFromToken } from "../utils/sessionIdentity";
+import { decideDeletion } from "./accountDeletion";
 import type { AnalysisRange } from "../utils/cycleWindow";
 import {
   SessionEndedError,
   UNCONFIRMED_WRITE_MESSAGE,
   describeRequestFailure,
   isReplaySafe,
+  isSessionEnded,
 } from "./requestFailure";
 
 declare module "axios" {
@@ -23,6 +25,8 @@ declare module "axios" {
      * chave única do cliente): sem isso, repetir grava em dobro.
      */
     replaySafe?: boolean;
+    /** Só na exclusão da conta: a marca que havia antes desta tentativa. */
+    deletionMarkBefore?: string | null;
   }
 }
 
@@ -64,6 +68,11 @@ const api = axios.create({
   timeout: 30000,
 });
 
+// Exclusões de conta já pedidas, e quantas ainda esperam resposta. É o que diz
+// se um pedido saiu depois de a última tentativa terminar
+let deletionsStarted = 0;
+let deletionsRunning = 0;
+
 // Interceptor de Requisição
 api.interceptors.request.use(
   (config) => {
@@ -76,6 +85,8 @@ api.interceptors.request.use(
     // Carimba a sessão que PEDIU: é o que deixa a resposta ser reconhecida
     // como órfã se a sessão trocar no caminho (ver `fromEndedSession`)
     (config as RetryableRequest)._sessionToken = token ?? null;
+    (config as RetryableRequest)._afterDeletion =
+      deletionsRunning === 0 ? deletionsStarted : undefined;
     // Versão e plataforma em TODA requisição: é o que permite ao servidor
     // recusar (426) um app velho demais para o contrato atual, em vez de
     // responder um shape que a tela não sabe ler
@@ -115,6 +126,8 @@ type RetryableRequest = InternalAxiosRequestConfig & {
   _retried?: boolean;
   /** O token com que a requisição saiu; null quando saiu sem sessão. */
   _sessionToken?: string | null;
+  /** Quantas exclusões já tinham terminado; vazio se havia uma em curso. */
+  _afterDeletion?: number;
 };
 
 /**
@@ -169,6 +182,7 @@ const sleep = (ms: number) =>
 export function settleGlobalRefusal(
   error: unknown,
   sentWith: string | null | undefined,
+  deletionMarkBefore?: string | null,
 ): unknown | null {
   const failure = describeRequestFailure(error);
 
@@ -191,17 +205,20 @@ export function settleGlobalRefusal(
 
   const { useAuthStore } = require("../store/authStore");
   const { showToast } = useToastStore.getState();
-  const pending: string | null = useAuthStore.getState().pendingDeletion;
-  // A conta desta sessão tem uma exclusão sem resposta, e o servidor não a
-  // reconhece mais: era esta a resposta. Só com a sessão DELA — o 401 do login
-  // é senha errada, e o de outra conta não diz nada desta
-  if (
-    failure.status === 401 &&
-    pending !== null &&
-    userKeyFromToken(sentWith) === pending
-  ) {
+  const auth = useAuthStore.getState();
+  const deletion = deletionMarkBefore !== undefined;
+  // Pela conta que PEDIU: o 401 do login, sem sessão, é só senha errada
+  const { mark, end } = decideDeletion({
+    deletion,
+    status: failure.status,
+    before: deletion ? deletionMarkBefore : auth.pendingDeletion,
+    account: userKeyFromToken(sentWith),
+  });
+  if (end === null) return null;
+
+  if (end === "deleted") {
     const { forgetDeletedAccount } = require("../utils/localData");
-    // A sessão cai na hora; o resto é disco, e não rejeita
+    // A sessão (e a marca) cai na hora; o resto é disco, e não rejeita
     void forgetDeletedAccount();
     showToast(ACCOUNT_DELETED_MESSAGE, "success");
     // Sessão encerrada, e não 401: "sua sessão expirou" por cima deste aviso
@@ -209,9 +226,32 @@ export function settleGlobalRefusal(
     return new SessionEndedError();
   }
 
-  useAuthStore.getState().logout();
+  void auth.setPendingDeletion(mark);
+  auth.logout();
   showToast(failure.message, "warning");
   return error;
+}
+
+/**
+ * Uma resposta boa a um pedido que saiu DEPOIS da última tentativa de exclusão
+ * prova que a conta existe. Só as rotas `/users/me`, que não respondem sem
+ * conta: cotações e notícias não provam nada.
+ */
+function settleLaterSuccess(config: RetryableRequest): void {
+  if (config._afterDeletion !== deletionsStarted) return;
+  if (!config.url?.startsWith("/users/me")) return;
+  const { useAuthStore } = require("../store/authStore");
+  const { pendingDeletion: before, setPendingDeletion } =
+    useAuthStore.getState();
+  if (before === null) return;
+  const account = userKeyFromToken(config._sessionToken);
+  const { mark } = decideDeletion({
+    deletion: false,
+    status: 200,
+    before,
+    account,
+  });
+  if (mark !== before) void setPendingDeletion(mark);
 }
 
 // "Você está offline" sai UMA vez por queda: o flag só volta a zero quando
@@ -225,6 +265,7 @@ api.interceptors.response.use(
       return abandoned();
     }
     offlineNoticed = false;
+    settleLaterSuccess(response.config as RetryableRequest);
     return response;
   },
   async (error: AxiosError) => {
@@ -239,7 +280,11 @@ api.interceptors.response.use(
     const failure = describeRequestFailure(error);
     const { showToast } = useToastStore.getState();
 
-    const refusal = settleGlobalRefusal(error, originalRequest?._sessionToken);
+    const refusal = settleGlobalRefusal(
+      error,
+      originalRequest?._sessionToken,
+      originalRequest?.deletionMarkBefore,
+    );
     if (refusal !== null) return Promise.reject(refusal);
 
     if (failure.kind === "offline") {
@@ -1892,9 +1937,6 @@ export const logoutAllSessions = async (): Promise<void> => {
 
 export const ACCOUNT_DELETED_MESSAGE = "Sua conta foi excluída.";
 
-/** Status em que o servidor recusou a exclusão sem excluir nada. */
-const DELETION_REFUSED = new Set([400, 409, 426, 429]);
-
 /** Nome sugerido para o ZIP; o servidor manda o mesmo no Content-Disposition. */
 export const myDataFileName = (today: Date = new Date()): string =>
   `economize-meus-dados-${today.toISOString().slice(0, 10)}.zip`;
@@ -1941,27 +1983,41 @@ export const fetchMyDataZip = async (): Promise<Blob> => {
  * 400 = senha ou código recusado, 409 = dono de casa com outros membros.
  *
  * <p>A resposta pode não chegar, e a conta já ter sido excluída. Por isso a
- * marca vai para o disco ANTES do pedido, e só uma recusa definitiva a tira:
- * enquanto ela existir, o 401 desta conta é lido como a confirmação que faltou
- * (ver `settleGlobalRefusal`).
+ * marca vai para o disco ANTES do pedido; o que cada resposta faz com ela está em
+ * `decideDeletion`.
  */
 export const deleteMyAccount = async (
   password: string,
   code?: string,
 ): Promise<void> => {
   const { useAuthStore } = require("../store/authStore");
-  await useAuthStore.getState().markDeletionPending();
+  const { token, pendingDeletion: before, setPendingDeletion } =
+    useAuthStore.getState();
+  const account = userKeyFromToken(token);
+  deletionsStarted++;
+  deletionsRunning++;
   try {
+    await setPendingDeletion(account);
     await api.delete("/users/me", {
       data: code ? { password, code } : { password },
       // o servidor só responde depois de desfazer cada conexão bancária
       timeout: 120000,
+      deletionMarkBefore: before,
     });
   } catch (error) {
-    if (DELETION_REFUSED.has(getApiErrorStatus(error) ?? 0)) {
-      useAuthStore.getState().clearDeletionPending();
+    // A sessão já acabou: a marca que ficou é a certa
+    if (isSessionEnded(error)) throw error;
+    const status = getApiErrorStatus(error);
+    const { mark } = decideDeletion({ deletion: true, status, before, account });
+    void setPendingDeletion(mark);
+    // Aqui o 403 não encerra a sessão. Sem motivo no corpo, a leitura comum
+    // diria "sua sessão expirou"; assim vale a frase de quem pediu
+    if (status === 403 && !getApiErrorDetail(error)) {
+      throw new Error("Exclusão recusada");
     }
     throw error;
+  } finally {
+    deletionsRunning--;
   }
 };
 

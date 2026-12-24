@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { decideDeletion } from "../services/accountDeletion";
 import api from "../services/api";
 import {
   deviceLabel,
@@ -51,10 +52,8 @@ interface AuthState {
    * fechar o app e ao logout.
    */
   pendingDeletion: string | null;
-  /** Marca a conta desta sessão; resolve com a marca já no disco. */
-  markDeletionPending: () => Promise<void>;
-  /** O servidor recusou: a conta continua existindo. */
-  clearDeletionPending: () => void;
+  /** Grava a marca que `decideDeletion` mandou; resolve com ela no disco. */
+  setPendingDeletion: (mark: string | null) => Promise<void>;
   login: (
     email: string,
     password: string,
@@ -76,6 +75,10 @@ interface AuthState {
   logout: () => void;
   clearError: () => void;
 }
+
+/** O servidor acabou de dar um token a esta conta: ela existe. */
+const markAfterNewToken = (before: string | null, account: string | null) =>
+  decideDeletion({ deletion: false, status: 200, before, account }).mark;
 
 /**
  * A ÚNICA porta por onde uma sessão entra no estado: login direto, segundo
@@ -106,9 +109,7 @@ function openSession(token: string, userName: string): void {
     token,
     userName,
     lastUserKey: userKey,
-    // A conta que acabou de entrar existe; a marca de outra não é assunto dela
-    pendingDeletion:
-      state.pendingDeletion === userKey ? null : state.pendingDeletion,
+    pendingDeletion: markAfterNewToken(state.pendingDeletion, userKey),
     isLoading: false,
     error: null,
   }));
@@ -161,12 +162,10 @@ export const useAuthStore = create(
       lastUserKey: null,
       pendingDeletion: null,
 
-      markDeletionPending: async () => {
-        set((state) => ({ pendingDeletion: userKeyFromToken(state.token) }));
+      setPendingDeletion: async (mark) => {
+        set({ pendingDeletion: mark });
         await lastWrite;
       },
-
-      clearDeletionPending: () => set({ pendingDeletion: null }),
 
       login: async (email, password, options) => {
         set({ isLoading: true, error: null });
@@ -263,7 +262,8 @@ export const useAuthStore = create(
         // quem entra pode ser outra pessoa. Aqui é a mesma pessoa, no meio do
         // uso, que acabou de trocar a senha — apagar o extrato e a conversa
         // dela seria castigo por ter feito a coisa certa. Grava no mesmo
-        // estado (persistido) que o login grava, e só isso.
+        // estado (persistido) que o login grava, e só isso — a marca de uma
+        // exclusão sem resposta cai como no login: a conta existe.
         //
         // Os pedidos ainda em voo com o token antigo voltam 401 (o servidor
         // já o derrubou), mas o interceptor os vê como de "sessão encerrada"
@@ -274,6 +274,7 @@ export const useAuthStore = create(
           token,
           userName: userName || state.userName,
           lastUserKey: userKey ?? state.lastUserKey,
+          pendingDeletion: markAfterNewToken(state.pendingDeletion, userKey),
           error: null,
         }));
       },

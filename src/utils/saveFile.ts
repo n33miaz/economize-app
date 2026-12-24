@@ -42,6 +42,17 @@ export async function discardFile(uri: string): Promise<void> {
 }
 
 /**
+ * Apaga o arquivo recém-criado na pasta que a pessoa escolheu, e só ele.
+ *
+ * <p>Confere antes que ele existe: no Android, para um endereço que já não leva
+ * a arquivo nenhum, o `deleteAsync` recorre à PASTA escolhida.
+ */
+async function discardCreatedFile(uri: string): Promise<void> {
+  const info = await FileSystem.getInfoAsync(uri).catch(() => null);
+  if (info?.exists && !info.isDirectory) await discardFile(uri);
+}
+
+/**
  * Entrega o arquivo como ARQUIVO no aparelho, e não como texto do share sheet.
  *
  * `Share.share({ message })` atravessa o Binder do Android, que tem teto de
@@ -64,21 +75,30 @@ export async function saveFileOnDevice(file: DeviceFile): Promise<boolean> {
     const saf = FileSystem.StorageAccessFramework;
     const permissao = await saf.requestDirectoryPermissionsAsync();
     if (!permissao.granted) return false;
+    // Lido antes de criar: uma leitura que falha não deixa arquivo vazio
+    const base64 =
+      file.text === undefined && file.sourceUri
+        ? await FileSystem.readAsStringAsync(file.sourceUri, {
+            encoding: FileSystem.EncodingType.Base64,
+          })
+        : undefined;
     // O SAF acrescenta a extensão pelo tipo: passar "x.json" viraria "x.json.json"
     const uri = await saf.createFileAsync(
       permissao.directoryUri,
       file.fileName.replace(/\.[a-z0-9]+$/i, ""),
       file.mimeType,
     );
-    if (file.text !== undefined) {
-      await FileSystem.writeAsStringAsync(uri, file.text);
-    } else if (file.sourceUri) {
-      const base64 = await FileSystem.readAsStringAsync(file.sourceUri, {
-        encoding: FileSystem.EncodingType.Base64,
-      });
-      await FileSystem.writeAsStringAsync(uri, base64, {
-        encoding: FileSystem.EncodingType.Base64,
-      });
+    try {
+      if (base64 !== undefined) {
+        await FileSystem.writeAsStringAsync(uri, base64, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+      } else if (file.text !== undefined) {
+        await FileSystem.writeAsStringAsync(uri, file.text);
+      }
+    } catch (error) {
+      await discardCreatedFile(uri);
+      throw error;
     }
     return true;
   }
