@@ -146,9 +146,12 @@ function fromEndedSession(config: RetryableRequest | undefined): boolean {
  * é ela ser reconhecível: este interceptor sai antes do toast, do logout e da
  * repetição, e a leitura comum de falhas (`describeRequestFailure`) devolve
  * frase vazia — que nem o toast nem o `ErrorState` mostram.
+ *
+ * <p>Leva o status quando o servidor recusou: um 401 garante que o pedido não
+ * foi feito, e quem precisa refazê-lo na próxima entrada tem como saber.
  */
-function abandoned(): Promise<never> {
-  return Promise.reject(new SessionEndedError());
+function abandoned(status?: number): Promise<never> {
+  return Promise.reject(Object.assign(new SessionEndedError(), { status }));
 }
 
 function isUserAction(config: RetryableRequest | undefined): boolean {
@@ -176,7 +179,9 @@ api.interceptors.response.use(
     // Erro de sessão encerrada também não é de ninguém — e este é o caso que
     // machuca: o 401 atrasado de quem saiu derrubaria a sessão de quem acabou
     // de entrar, com um "sessão expirada" que não é verdade
-    if (fromEndedSession(originalRequest)) return abandoned();
+    if (fromEndedSession(originalRequest)) {
+      return abandoned(error.response?.status);
+    }
     if (originalRequest && REPLAY_SAFE_PATHS.has(originalRequest.url ?? "")) {
       originalRequest.replaySafe = true;
     }

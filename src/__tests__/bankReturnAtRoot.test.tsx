@@ -8,8 +8,11 @@ import { act, render } from "@testing-library/react-native";
 import { Linking, Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
 import { useBankReturnVisit } from "../hooks/useBankReturn";
 import Routes from "../routes";
+import api from "../services/api";
 import { useAccountsStore } from "../store/accountsStore";
 import { useAuthStore } from "../store/authStore";
 import { useBankStore } from "../store/bankStore";
@@ -78,6 +81,7 @@ const tokenDe = (quem: string) =>
 const finishConnect = jest.fn();
 const showToast = jest.fn();
 const osOriginal = Platform.OS;
+const redeOriginal = api.defaults.adapter;
 const janela = globalThis as unknown as { location?: unknown; history?: unknown };
 let ouvintes: ((evento: { url: string }) => void)[] = [];
 
@@ -142,13 +146,53 @@ async function assentar() {
   }
 }
 
-/** O que uma carga nova da página esquece. */
+/** O que uma carga nova da página, ou um processo novo, esquece. */
 function esquecerVisita() {
-  useBankReturnVisit.setState({
-    retorno: null,
-    aberturaLida: false,
-    conectado: false,
-  });
+  useBankReturnVisit.setState(useBankReturnVisit.getInitialState(), true);
+}
+
+/** O disco do aparelho, que atravessa um processo novo. */
+function comDisco() {
+  const disco = new Map<string, string>();
+  (AsyncStorage.getItem as jest.Mock).mockImplementation(
+    async (chave: string) => disco.get(chave) ?? null,
+  );
+  (AsyncStorage.setItem as jest.Mock).mockImplementation(
+    async (chave: string, valor: string) => {
+      disco.set(chave, valor);
+    },
+  );
+  return disco;
+}
+
+/**
+ * O registro de verdade, com o interceptor de verdade: só a rede é dublê.
+ * Devolve os identificadores enviados e quem decide cada resposta.
+ */
+function comRede(responder: (vez: number) => Promise<number>) {
+  const enviados: string[] = [];
+  api.defaults.adapter = (async (config: { url: string; data: string }) => {
+    // O resto do app também busca coisas: aqui só o registro tem resposta
+    if (config.url !== "/connectors/items") return new Promise(() => {});
+    enviados.push(JSON.parse(config.data).itemId);
+    const status = await responder(enviados.length);
+    const response = { status, data: {}, headers: {}, config };
+    if (status < 400) return response;
+    throw Object.assign(new Error(`status ${status}`), { config, response });
+  }) as never;
+  finishConnect.mockImplementation(
+    useConnectorStore.getInitialState().finishConnect,
+  );
+  return enviados;
+}
+
+/** O app aberto por um link num processo novo. */
+async function processoNovo(url: string | null) {
+  esquecerVisita();
+  comUrlInicial(url);
+  const tela = abrir();
+  await assentar();
+  return tela;
 }
 
 const abrir = () =>
@@ -190,10 +234,13 @@ beforeEach(() => {
 
 afterEach(() => {
   Platform.OS = osOriginal;
+  api.defaults.adapter = redeOriginal;
   delete janela.location;
   delete janela.history;
   jest.useRealTimers();
   jest.restoreAllMocks();
+  (AsyncStorage.getItem as jest.Mock).mockImplementation(async () => null);
+  (AsyncStorage.setItem as jest.Mock).mockImplementation(async () => undefined);
 });
 
 describe("retorno da conexão bancária na raiz do app", () => {
@@ -428,5 +475,180 @@ describe("retorno da conexão bancária na raiz do app", () => {
     }
 
     expect(finishConnect.mock.calls).toEqual([["conexao-3"], ["conexao-4"]]);
+  });
+
+  describe("com a sessão vencida", () => {
+    beforeEach(() => {
+      useAuthStore.setState({
+        lastUserKey: userKeyFromToken(tokenDe("pessoa")),
+      });
+    });
+
+    it("guarda o retorno até a mesma pessoa entrar de novo", async () => {
+      const enviados = comRede(async (vez) => (vez === 1 ? 401 : 200));
+      noSite("#item=x");
+      abrir();
+      await assentar();
+      expect(enviados).toEqual(["x"]);
+      expect(useAuthStore.getState().token).toBeNull();
+
+      entrar("pessoa");
+      await assentar();
+
+      expect(enviados).toEqual(["x", "x"]);
+      expect(mockFocada.atual).toBe("Extrato");
+    });
+
+    it("não entrega o retorno guardado a outra pessoa", async () => {
+      const enviados = comRede(async (vez) => (vez === 1 ? 401 : 200));
+      noSite("#item=x");
+      abrir();
+      await assentar();
+
+      entrar("outra");
+      await assentar();
+      expect(enviados).toEqual(["x"]);
+
+      // Descartado de vez: nem a volta da primeira o envia
+      act(() => useAuthStore.getState().logout());
+      entrar("pessoa");
+      await assentar();
+      expect(enviados).toEqual(["x"]);
+    });
+
+    it("guarda também quando outro pedido encerrou a sessão antes", async () => {
+      let responder: (status: number) => void = () => {};
+      const enviados = comRede((vez) =>
+        vez === 1
+          ? new Promise<number>((resolve) => {
+              responder = resolve;
+            })
+          : Promise.resolve(200),
+      );
+      noSite("#item=x");
+      abrir();
+      await assentar();
+
+      act(() => useAuthStore.getState().logout());
+      await act(async () => responder(401));
+      await assentar();
+      entrar("pessoa");
+      await assentar();
+
+      expect(enviados).toEqual(["x", "x"]);
+    });
+
+    it("sessão encerrada antes do envio não manda o retorno por outra", async () => {
+      let lerDisco: (valor: null) => void = () => {};
+      (AsyncStorage.getItem as jest.Mock).mockReturnValue(
+        new Promise((resolve) => {
+          lerDisco = resolve;
+        }),
+      );
+      const enviados = comRede(async () => 200);
+      noSite("#item=x");
+      abrir();
+      await assentar();
+
+      act(() => useAuthStore.getState().logout());
+      entrar("outra");
+      await act(async () => lerDisco(null));
+      await assentar();
+
+      expect(enviados).toEqual([]);
+    });
+
+    it("outro erro não guarda nada para a próxima entrada", async () => {
+      const enviados = comRede(async () => 404);
+      noSite("#item=x");
+      abrir();
+      await assentar();
+
+      act(() => useAuthStore.getState().logout());
+      entrar("pessoa");
+      await assentar();
+
+      expect(enviados).toEqual(["x"]);
+    });
+  });
+
+  describe("o mesmo link entregue de novo", () => {
+    const LINK = "economize:///?conexao=1000#item=x";
+
+    it("não conclui outra vez num processo novo", async () => {
+      const disco = comDisco();
+      const primeira = await processoNovo(LINK);
+      expect(finishConnect).toHaveBeenCalledTimes(1);
+      primeira.unmount();
+
+      await processoNovo(LINK);
+
+      expect(finishConnect).toHaveBeenCalledTimes(1);
+      const guardado = [...disco.values()].join();
+      expect(guardado).not.toContain(tokenDe("pessoa"));
+      expect(guardado).not.toContain(userKeyFromToken(tokenDe("pessoa")));
+    });
+
+    it("não conclui outra vez com outra conexão no meio", async () => {
+      comDisco();
+      (await processoNovo(LINK)).unmount();
+      (await processoNovo("economize:///?conexao=2000#item=y")).unmount();
+
+      await processoNovo(LINK);
+
+      expect(finishConnect.mock.calls).toEqual([["x"], ["y"]]);
+    });
+
+    it("deixa passar a reconexão, que traz o mesmo identificador", async () => {
+      comDisco();
+      (await processoNovo(LINK)).unmount();
+
+      await processoNovo("economize:///?conexao=2000#item=x");
+
+      expect(finishConnect.mock.calls).toEqual([["x"], ["x"]]);
+    });
+
+    it("não conta como tratado o que a sessão vencida recusou", async () => {
+      comDisco();
+      const enviados = comRede(async (vez) => (vez === 1 ? 401 : 200));
+      (await processoNovo(LINK)).unmount();
+      entrar("pessoa");
+
+      await processoNovo(LINK);
+
+      expect(enviados).toEqual(["x", "x"]);
+    });
+  });
+
+  it("tira do endereço também a marca da conexão", async () => {
+    const location = noSite("#item=x", "?origem=teste&conexao=1000");
+
+    abrir();
+    await assentar();
+
+    expect(finishConnect).toHaveBeenCalledWith("x");
+    expect(
+      (janela.history as { replaceState: jest.Mock }).replaceState,
+    ).toHaveBeenCalledWith(null, "", `${location.pathname}?origem=teste`);
+  });
+
+  it("no aparelho, lê o link que chega com a tela recriada", async () => {
+    const primeira = abrir();
+    await assentar();
+    expect(finishConnect).not.toHaveBeenCalled();
+    primeira.unmount();
+
+    // O sistema destruiu a tela e manteve o processo: o link vem como novo
+    // endereço inicial, e não como evento
+    comUrlInicial("economize:///#item=x");
+    const segunda = abrir();
+    await assentar();
+    expect(finishConnect).toHaveBeenCalledTimes(1);
+    expect(finishConnect).toHaveBeenCalledWith("x");
+
+    segunda.unmount();
+    abrir();
+    await assentar();
+    expect(finishConnect).toHaveBeenCalledTimes(1);
   });
 });

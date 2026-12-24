@@ -53,6 +53,7 @@ import type {
 } from "../services/api";
 import FlipCard, { useFlip } from "../components/FlipCard";
 import ProvenanceBack from "../components/ProvenanceBack";
+import { MARCA_DA_CONEXAO, novaMarca } from "../utils/bankReturnLog";
 import { summarizeProvenance } from "../utils/provenanceSummary";
 import { useAccountsStore } from "../store/accountsStore";
 import { useImportSourcesStore } from "../store/importSourcesStore";
@@ -635,8 +636,11 @@ export default function BankIntegration() {
   const handleConectarBanco = async (itemId?: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     // `createURL` resolve o destino por plataforma: deep link no aparelho,
-    // URL da origem na web. Quem lê a volta é a raiz (`useBankReturn`)
-    const destino = ExpoLinking.createURL("/");
+    // URL da origem na web. Quem lê a volta é a raiz (`useBankReturn`), e a
+    // marca é o que distingue esta conexão de um link antigo entregue de novo
+    const destino = ExpoLinking.createURL("/", {
+      queryParams: { [MARCA_DA_CONEXAO]: novaMarca() },
+    });
     const url = await buildConnectUrl(destino, itemId);
     if (!url) {
       showToast(

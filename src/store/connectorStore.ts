@@ -11,7 +11,7 @@ import {
   syncConnector,
   unlinkConnectorItem,
 } from "../services/api";
-import { describeSaveFailure } from "../services/requestFailure";
+import { describeSaveFailure, isSessionEnded } from "../services/requestFailure";
 
 /**
  * Onde mora a ponte da conexão bancária (`public/conectar-banco.html`).
@@ -39,6 +39,8 @@ interface ConnectorState {
   isLoadingItems: boolean;
   /** Cobre pegar o token e gravar o item — os dois travam o botão. */
   isLinking: boolean;
+  /** O último registro foi recusado (401) porque a sessão tinha vencido. */
+  sessaoVencida: boolean;
   error: string | null;
 
   checkStatus: () => Promise<void>;
@@ -65,6 +67,7 @@ const vazio = () => ({
   isSyncing: false,
   isLoadingItems: false,
   isLinking: false,
+  sessaoVencida: false,
   error: null as string | null,
 });
 
@@ -131,7 +134,7 @@ export const useConnectorStore = create<ConnectorState>((set, get) => ({
   },
 
   finishConnect: async (itemId) => {
-    set({ isLinking: true, error: null });
+    set({ isLinking: true, sessaoVencida: false, error: null });
     try {
       await registerConnectorItem(itemId);
       set({ isLinking: false });
@@ -149,6 +152,9 @@ export const useConnectorStore = create<ConnectorState>((set, get) => ({
         await Promise.all([get().checkStatus(), get().fetchItems()]);
         return true;
       }
+      // O 401 chega sem `response` quando outro pedido encerrou a sessão antes
+      const status = isSessionEnded(e) ? e.status : e?.response?.status;
+      if (status === 401) set({ sessaoVencida: true });
       const message = describeSaveFailure(
         e,
         "Não foi possível registrar a conexão.",
