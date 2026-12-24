@@ -12,6 +12,7 @@ import {
   unlinkConnectorItem,
 } from "../services/api";
 import { describeSaveFailure } from "../services/requestFailure";
+import { acompanharSessao } from "./sessionReset";
 
 /**
  * Onde mora a ponte da conexão bancária (`public/conectar-banco.html`).
@@ -126,6 +127,7 @@ export const useConnectorStore = create<ConnectorState>((set, get) => ({
       });
       return null;
     }
+    const naMesmaSessao = acompanharSessao();
     set({ isLinking: true, error: null });
     try {
       const token = await createConnectToken(itemId);
@@ -145,7 +147,10 @@ export const useConnectorStore = create<ConnectorState>((set, get) => ({
         e,
         "Não foi possível iniciar a conexão.",
       );
-      if (!message) return null;
+      if (!message) {
+        if (naMesmaSessao()) set({ isLinking: false });
+        return null;
+      }
       set({
         isLinking: false,
         error: message,
@@ -155,9 +160,16 @@ export const useConnectorStore = create<ConnectorState>((set, get) => ({
   },
 
   finishConnect: async (itemId) => {
+    const naMesmaSessao = acompanharSessao();
     set({ isLinking: true, error: null });
     try {
-      await registerConnectorItem(itemId);
+      try {
+        await registerConnectorItem(itemId);
+      } catch (e: any) {
+        // 409 é a conexão já registrada — para o usuário, deu certo do mesmo
+        // jeito: a conta está lá. Tratar como erro assustaria à toa
+        if (e?.response?.status !== 409) throw e;
+      }
       set({ isLinking: false });
       // Em SÉRIE, e não em paralelo: `fetchItems` só busca com o conector
       // ligado, e em paralelo ela leria o status ANTIGO e sairia pela guarda —
@@ -166,19 +178,12 @@ export const useConnectorStore = create<ConnectorState>((set, get) => ({
       await get().fetchItems();
       return { caso: "conectado" };
     } catch (e: any) {
-      // 409 é a conexão já registrada — para o usuário, deu certo do mesmo
-      // jeito: a conta está lá. Tratar como erro assustaria à toa
-      if (e?.response?.status === 409) {
-        set({ isLinking: false });
-        await Promise.all([get().checkStatus(), get().fetchItems()]);
-        return { caso: "conectado" };
-      }
       const frase = "Não foi possível registrar a conexão.";
       const message = describeSaveFailure(e, frase);
       // Sem frase é a resposta de uma sessão que já acabou. O botão é solto do
       // mesmo jeito, porque trocar o token (troca de senha) não zera o store
       if (!message) {
-        set({ isLinking: false });
+        if (naMesmaSessao()) set({ isLinking: false });
         // O status, quando houve resposta, vem no próprio erro
         return recusaFinal(e.status)
           ? { caso: "recusado", motivo: frase }
@@ -210,6 +215,7 @@ export const useConnectorStore = create<ConnectorState>((set, get) => ({
 
   runSync: async (days = 90) => {
     if (get().isSyncing) return null;
+    const naMesmaSessao = acompanharSessao();
     set({ isSyncing: true, error: null });
     try {
       const result = await syncConnector(days);
@@ -217,7 +223,10 @@ export const useConnectorStore = create<ConnectorState>((set, get) => ({
       return result;
     } catch (e: any) {
       const message = describeSaveFailure(e, "Falha ao sincronizar");
-      if (!message) throw e;
+      if (!message) {
+        if (naMesmaSessao()) set({ isSyncing: false });
+        throw e;
+      }
       set({ error: message, isSyncing: false });
       throw e;
     }

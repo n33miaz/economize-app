@@ -2,6 +2,7 @@ import { create } from "zustand";
 
 import { ImportSource, getImportSources } from "../services/api";
 import { describeLoadFailure } from "../services/requestFailure";
+import { acompanharSessao } from "./sessionReset";
 
 /**
  * Os arquivos que o usuário já importou — EC-195.
@@ -48,6 +49,7 @@ export const useImportSourcesStore = create<ImportSourcesState>((set, get) => ({
     if (state.isLoading) return;
     if (state.hasLoadedOnce && !force) return;
 
+    const naMesmaSessao = acompanharSessao();
     set({ isLoading: true, error: null });
     try {
       const data = await getImportSources();
@@ -64,7 +66,10 @@ export const useImportSourcesStore = create<ImportSourcesState>((set, get) => ({
         e,
         "Não foi possível carregar os arquivos importados agora.",
       );
-      if (!message) return;
+      if (!message) {
+        if (naMesmaSessao()) set({ isLoading: false });
+        return;
+      }
       set({
         error: message,
         isLoading: false,

@@ -11,6 +11,7 @@ import {
   describeLoadFailure,
   describeSaveFailure,
 } from "../services/requestFailure";
+import { acompanharSessao } from "./sessionReset";
 
 interface CategoriesState {
   items: Category[];
@@ -57,13 +58,17 @@ export const useCategoriesStore = create<CategoriesState>((set, get) => ({
     // de uma folha) pediam a mesma lista duas vezes, e na instância gratuita
     // isso é o dobro de trabalho para o mesmo resultado
     if (get().isLoading) return;
+    const naMesmaSessao = acompanharSessao();
     set({ isLoading: true, error: null });
     try {
       const items = await getCategories();
       set({ items, isLoading: false });
     } catch (e) {
       const message = describeLoadFailure(e, "Falha ao carregar categorias.");
-      if (!message) return;
+      if (!message) {
+        if (naMesmaSessao()) set({ isLoading: false });
+        return;
+      }
       set({
         error: message,
         isLoading: false,
@@ -72,6 +77,7 @@ export const useCategoriesStore = create<CategoriesState>((set, get) => ({
   },
 
   create: async (data) => {
+    const naMesmaSessao = acompanharSessao();
     set({ isSaving: true, error: null });
     try {
       const category = await createCategory(data);
@@ -80,7 +86,10 @@ export const useCategoriesStore = create<CategoriesState>((set, get) => ({
     } catch (e) {
       // 400 do backend traz a causa real (ex.: nome duplicado) no ProblemDetail
       const message = describeSaveFailure(e, "Falha ao criar categoria.");
-      if (!message) return null;
+      if (!message) {
+        if (naMesmaSessao()) set({ isSaving: false });
+        return null;
+      }
       set({
         error: message,
         isSaving: false,
@@ -90,6 +99,7 @@ export const useCategoriesStore = create<CategoriesState>((set, get) => ({
   },
 
   update: async (id, data) => {
+    const naMesmaSessao = acompanharSessao();
     set({ isSaving: true, error: null });
     try {
       const category = await updateCategory(id, data);
@@ -106,7 +116,10 @@ export const useCategoriesStore = create<CategoriesState>((set, get) => ({
       return category;
     } catch (e) {
       const message = describeSaveFailure(e, "Falha ao salvar categoria.");
-      if (!message) return null;
+      if (!message) {
+        if (naMesmaSessao()) set({ isSaving: false });
+        return null;
+      }
       set({
         error: message,
         isSaving: false,
@@ -116,6 +129,7 @@ export const useCategoriesStore = create<CategoriesState>((set, get) => ({
   },
 
   remove: async (id) => {
+    const naMesmaSessao = acompanharSessao();
     set({ isSaving: true, error: null });
     try {
       const result = await deleteCategory(id);
@@ -137,7 +151,10 @@ export const useCategoriesStore = create<CategoriesState>((set, get) => ({
       return "archived";
     } catch (e) {
       const message = describeSaveFailure(e, "Falha ao remover categoria.");
-      if (!message) return null;
+      if (!message) {
+        if (naMesmaSessao()) set({ isSaving: false });
+        return null;
+      }
       set({
         error: message,
         isSaving: false,

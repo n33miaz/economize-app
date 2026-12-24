@@ -143,6 +143,25 @@ describe("buildConnectUrl", () => {
 });
 
 describe("finishConnect", () => {
+  it.each([
+    ["200", () => api.registerConnectorItem.mockResolvedValue(item("a"))],
+    [
+      "409",
+      () =>
+        api.registerConnectorItem.mockRejectedValue({
+          response: { status: 409 },
+        }),
+    ],
+  ])("com o app recém-aberto, o %s já traz a conexão na lista", async (_nome, responder) => {
+    // O conector nasce desligado, e a lista só é buscada com ele ligado
+    responder();
+
+    await useConnectorStore.getState().finishConnect("conexao-a");
+
+    expect(useConnectorStore.getState().status.enabled).toBe(true);
+    expect(useConnectorStore.getState().items.map((i) => i.id)).toEqual(["a"]);
+  });
+
   it("registra e recarrega status e lista juntos", async () => {
     api.registerConnectorItem.mockResolvedValue(item("b"));
 

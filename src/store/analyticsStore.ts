@@ -220,7 +220,10 @@ const createAnalyticsState: StateCreator<AnalyticsState> = (set, get) => ({
         e,
         "Falha ao carregar a análise do período.",
       );
-      if (!message) return;
+      if (!message) {
+        set({ isLoading: false });
+        return;
+      }
       set({
         error: message,
         isLoading: false,

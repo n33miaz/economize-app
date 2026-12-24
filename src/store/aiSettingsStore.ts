@@ -13,6 +13,7 @@ import {
   testAiKey,
 } from "../services/api";
 import { describeLoadFailure } from "../services/requestFailure";
+import { acompanharSessao } from "./sessionReset";
 
 interface AiSettingsState {
   catalog: AiProviderCatalog | null;
@@ -75,6 +76,7 @@ export const useAiSettingsStore = create<AiSettingsState>((set, get) => ({
   ...emptyState(),
 
   load: async () => {
+    const naMesmaSessao = acompanharSessao();
     set({ isLoading: true, error: null });
     try {
       // As duas juntas: a tela não serve para nada com só uma delas, e duas
@@ -91,7 +93,10 @@ export const useAiSettingsStore = create<AiSettingsState>((set, get) => ({
         e,
         describeFailure(e, "Não foi possível carregar as opções de IA."),
       );
-      if (!message) return;
+      if (!message) {
+        if (naMesmaSessao()) set({ isLoading: false });
+        return;
+      }
       set({
         isLoading: false,
         error: message,
@@ -100,6 +105,7 @@ export const useAiSettingsStore = create<AiSettingsState>((set, get) => ({
   },
 
   save: async (provider, model, apiKey) => {
+    const naMesmaSessao = acompanharSessao();
     set({ isSaving: true, error: null });
     try {
       const settings = await saveAiSettings(provider, model, apiKey);
@@ -111,7 +117,10 @@ export const useAiSettingsStore = create<AiSettingsState>((set, get) => ({
         e,
         describeFailure(e, "Não foi possível salvar a chave."),
       );
-      if (!message) return false;
+      if (!message) {
+        if (naMesmaSessao()) set({ isSaving: false });
+        return false;
+      }
       set({
         isSaving: false,
         error: message,
@@ -121,6 +130,7 @@ export const useAiSettingsStore = create<AiSettingsState>((set, get) => ({
   },
 
   remove: async () => {
+    const naMesmaSessao = acompanharSessao();
     set({ isSaving: true, error: null });
     try {
       await deleteAiSettings();
@@ -134,7 +144,10 @@ export const useAiSettingsStore = create<AiSettingsState>((set, get) => ({
         e,
         describeFailure(e, "Não foi possível remover a chave."),
       );
-      if (!message) return false;
+      if (!message) {
+        if (naMesmaSessao()) set({ isSaving: false });
+        return false;
+      }
       set({
         isSaving: false,
         error: message,
@@ -144,6 +157,7 @@ export const useAiSettingsStore = create<AiSettingsState>((set, get) => ({
   },
 
   test: async (params) => {
+    const naMesmaSessao = acompanharSessao();
     set({ isTesting: true, testResult: null, error: null });
     try {
       // `ok: false` chega com HTTP 200: é resultado de teste, não erro de
@@ -157,7 +171,10 @@ export const useAiSettingsStore = create<AiSettingsState>((set, get) => ({
         e,
         describeFailure(e, "Não foi possível testar a chave agora."),
       );
-      if (!message) return null;
+      if (!message) {
+        if (naMesmaSessao()) set({ isTesting: false });
+        return null;
+      }
       set({
         isTesting: false,
         error: message,

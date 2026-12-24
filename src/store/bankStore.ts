@@ -23,6 +23,7 @@ import {
   nomeDoArquivoRecebido,
 } from "../utils/arquivoRecebido";
 import { copiarParaCache, lerInicioEmBase64 } from "../services/arquivoLocal";
+import { acompanharSessao } from "./sessionReset";
 
 const MIME_TYPES = [
   "application/x-ofx",
@@ -266,9 +267,12 @@ export const useBankStore = create<BankState>((set, get) => {
         // fica. `fetchedAt` NÃO avança: falha não vale como leitura boa, e o
         // próximo foco tem de tentar outra vez
         const message = describeLoadFailure(e, "Falha ao carregar extrato.");
-        if (!message) return;
         // Falha de uma busca que já foi superada não apaga o que a nova trouxer
         if (minha !== geracao) return;
+        if (!message) {
+          set({ isLoading: false, isLoadingHistory: false });
+          return;
+        }
         set({
           error: message,
           isLoading: false,
@@ -329,9 +333,13 @@ export const useBankStore = create<BankState>((set, get) => {
           try {
             recentes = await getTransactions({ range: recentStatementRange() });
           } catch (e) {
-            // Sessão encerrada não escreve nada (frase vazia). Qualquer outra
-            // falha cai na busca completa abaixo, que é o caminho de antes
-            if (!describeLoadFailure(e, "Falha ao carregar extrato.")) return;
+            // Sessão encerrada (frase vazia) só solta a marca que esta busca
+            // ligou. Qualquer outra falha cai na busca completa abaixo, que é
+            // o caminho de antes
+            if (!describeLoadFailure(e, "Falha ao carregar extrato.")) {
+              if (minha === geracao) set({ isLoading: false });
+              return;
+            }
           }
           if (minha !== geracao) return;
           // Lista recente VAZIA não é publicada: quem só tem lançamento antigo
@@ -371,6 +379,7 @@ export const useBankStore = create<BankState>((set, get) => {
     },
 
     importStatement: async () => {
+      const naMesmaSessao = acompanharSessao();
       set({ isImporting: true, error: null });
       try {
         const result = await DocumentPicker.getDocumentAsync({
@@ -388,7 +397,10 @@ export const useBankStore = create<BankState>((set, get) => {
         return await enviarArquivo(result.assets[0], get, set);
       } catch (e: any) {
         const message = describeSaveFailure(e, e?.message || "Erro no upload");
-        if (!message) throw e;
+        if (!message) {
+          if (naMesmaSessao()) set({ isImporting: false });
+          throw e;
+        }
         set({
           error: message,
           isImporting: false,
@@ -405,6 +417,7 @@ export const useBankStore = create<BankState>((set, get) => {
       const uri = get().arquivoRecebido;
       if (!uri) return null;
       if (get().isImporting) return null;
+      const naMesmaSessao = acompanharSessao();
       // Sai da fila ANTES do envio: se a rede falhar, a tela mostra o erro e o
       // seletor de arquivos continua ali. Deixar parqueado faria a tela tentar
       // de novo sozinha a cada foco, que é a forma mais rápida de transformar um
@@ -415,7 +428,10 @@ export const useBankStore = create<BankState>((set, get) => {
         return await enviarArquivo(asset, get, set);
       } catch (e: any) {
         const message = describeSaveFailure(e, e?.message || "Erro no upload");
-        if (!message) throw e;
+        if (!message) {
+          if (naMesmaSessao()) set({ isImporting: false });
+          throw e;
+        }
         set({
           error: message,
           isImporting: false,

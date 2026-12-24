@@ -11,6 +11,7 @@ import {
 } from "../services/api";
 import { describeLoadFailure } from "../services/requestFailure";
 import { describeInvoiceFailure, indexAccounts } from "../utils/accounts";
+import { acompanharSessao } from "./sessionReset";
 
 /** Estado por cartão: cada um pede a própria fatura e falha sozinho. */
 export interface InvoicesSlot {
@@ -102,6 +103,7 @@ const createAccountsState: StateCreator<AccountsState> = (set, get) => ({
     if (state.isLoading) return;
     if (state.hasLoadedOnce && !force) return;
 
+    const naMesmaSessao = acompanharSessao();
     set({ isLoading: true, error: null });
     try {
       const data = await getAccounts();
@@ -123,7 +125,10 @@ const createAccountsState: StateCreator<AccountsState> = (set, get) => ({
         e,
         "Não foi possível carregar suas contas agora.",
       );
-      if (!message) return;
+      if (!message) {
+        if (naMesmaSessao()) set({ isLoading: false });
+        return;
+      }
       set({
         error: message,
         isLoading: false,
@@ -140,6 +145,7 @@ const createAccountsState: StateCreator<AccountsState> = (set, get) => ({
     // mais. Quem resolve o desempate é a checagem de janela no retorno.
     if (current?.isLoading && current.months === months) return;
 
+    const naMesmaSessao = acompanharSessao();
     set((state) => ({
       invoices: {
         ...state.invoices,
@@ -174,7 +180,17 @@ const createAccountsState: StateCreator<AccountsState> = (set, get) => ({
         e,
         describeInvoiceFailure(getApiErrorStatus(e)),
       );
-      if (!message) return;
+      if (!message) {
+        if (naMesmaSessao()) {
+          set((state) => ({
+            invoices: {
+              ...state.invoices,
+              [accountId]: { ...state.invoices[accountId], isLoading: false },
+            },
+          }));
+        }
+        return;
+      }
       set((state) => ({
         invoices: {
           ...state.invoices,

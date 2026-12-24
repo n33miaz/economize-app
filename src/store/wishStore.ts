@@ -27,6 +27,7 @@ import {
   updateWish,
 } from "../services/api";
 import { translateWishError } from "../utils/wishes";
+import { acompanharSessao } from "./sessionReset";
 
 /** Toda ação devolve isto: a tela decide o que dizer, o store não fala. */
 export interface WishOutcome {
@@ -136,6 +137,7 @@ export const useWishStore = create<WishState>((set, get) => ({
     // de uma folha) pediam a mesma lista duas vezes, e na instância gratuita
     // isso é o dobro de trabalho para o mesmo resultado
     if (get().isLoading) return;
+    const naMesmaSessao = acompanharSessao();
     set({ isLoading: true, error: null });
     try {
       const data = await getWishes();
@@ -150,7 +152,10 @@ export const useWishStore = create<WishState>((set, get) => ({
         e,
         "Não foi possível carregar seus desejos.",
       );
-      if (!message) return;
+      if (!message) {
+        if (naMesmaSessao()) set({ isLoading: false });
+        return;
+      }
       set({
         error: message,
         isLoading: false,
@@ -159,6 +164,7 @@ export const useWishStore = create<WishState>((set, get) => ({
   },
 
   fetchIncome: async () => {
+    const naMesmaSessao = acompanharSessao();
     set({ isIncomeLoading: true, incomeError: null });
     try {
       const data = await getIncomeOverview();
@@ -172,7 +178,10 @@ export const useWishStore = create<WishState>((set, get) => ({
         e,
         "Não foi possível carregar suas fontes de renda.",
       );
-      if (!message) return;
+      if (!message) {
+        if (naMesmaSessao()) set({ isIncomeLoading: false });
+        return;
+      }
       set({
         incomeError: message,
         isIncomeLoading: false,
@@ -181,6 +190,7 @@ export const useWishStore = create<WishState>((set, get) => ({
   },
 
   fetchCommitted: async () => {
+    const naMesmaSessao = acompanharSessao();
     set({ isCommittedLoading: true, committedError: null });
     try {
       const data = await getCommittedOverview();
@@ -194,7 +204,10 @@ export const useWishStore = create<WishState>((set, get) => ({
         e,
         "Não foi possível ver o que já está comprometido.",
       );
-      if (!message) return;
+      if (!message) {
+        if (naMesmaSessao()) set({ isCommittedLoading: false });
+        return;
+      }
       set({
         committedError: message,
         isCommittedLoading: false,
@@ -207,6 +220,7 @@ export const useWishStore = create<WishState>((set, get) => ({
     // novo quando a fonte muda. Uma busca em voo por vez — o cálculo do
     // servidor lê as datas de todas as quedas, e é caro na instância gratuita
     if (get().isPatternLoading) return;
+    const naMesmaSessao = acompanharSessao();
     set({ isPatternLoading: true, patternError: null });
     try {
       const data = await getIncomePattern();
@@ -223,7 +237,10 @@ export const useWishStore = create<WishState>((set, get) => ({
         e,
         "Não foi possível calcular o melhor dia para as compras.",
       );
-      if (!message) return;
+      if (!message) {
+        if (naMesmaSessao()) set({ isPatternLoading: false });
+        return;
+      }
       set({
         patternError: message,
         isPatternLoading: false,

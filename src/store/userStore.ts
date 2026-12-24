@@ -11,6 +11,7 @@ import {
   describeLoadFailure,
   describeSaveFailure,
 } from "../services/requestFailure";
+import { acompanharSessao } from "./sessionReset";
 
 interface UserState {
   me: UserMe | null;
@@ -41,6 +42,7 @@ export const useUserStore = create<UserState>((set, get) => ({
     // de uma folha) pediam a mesma lista duas vezes, e na instância gratuita
     // isso é o dobro de trabalho para o mesmo resultado
     if (get().isLoading) return;
+    const naMesmaSessao = acompanharSessao();
     set({ isLoading: true, error: null });
     try {
       const me = await getUserMe();
@@ -50,7 +52,10 @@ export const useUserStore = create<UserState>((set, get) => ({
       usePlanStore.getState().hydrateFromUser(me);
     } catch (e) {
       const message = describeLoadFailure(e, "Falha ao carregar seus dados.");
-      if (!message) return;
+      if (!message) {
+        if (naMesmaSessao()) set({ isLoading: false });
+        return;
+      }
       set({
         error: message,
         isLoading: false,
@@ -71,6 +76,7 @@ export const useUserStore = create<UserState>((set, get) => ({
   },
 
   updateName: async (name) => {
+    const naMesmaSessao = acompanharSessao();
     set({ isSaving: true, error: null });
     try {
       const me = await updateUserMe(name);
@@ -82,7 +88,10 @@ export const useUserStore = create<UserState>((set, get) => ({
       return true;
     } catch (e) {
       const message = describeSaveFailure(e, "Falha ao salvar o nome.");
-      if (!message) return false;
+      if (!message) {
+        if (naMesmaSessao()) set({ isSaving: false });
+        return false;
+      }
       set({
         error: message,
         isSaving: false,

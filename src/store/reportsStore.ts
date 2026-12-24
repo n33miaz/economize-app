@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import api from "../services/api";
 import { describeLoadFailure } from "../services/requestFailure";
+import { acompanharSessao } from "./sessionReset";
 
 export type ReportPeriod = "WEEKLY" | "MONTHLY" | "YEARLY";
 
@@ -80,7 +81,10 @@ export const useReportsStore = create<ReportsState>((set, get) => ({
     } catch (e) {
       if (minhaVez !== ultimaBusca) return;
       const message = describeLoadFailure(e, "Falha ao carregar relatórios");
-      if (!message) return;
+      if (!message) {
+        set({ isLoading: false });
+        return;
+      }
       set({
         error: message,
         loadError: message,
@@ -93,6 +97,7 @@ export const useReportsStore = create<ReportsState>((set, get) => ({
     // Trava contra o toque duplo: dois POST gerariam dois relatórios iguais
     // do mesmo período, e o segundo só apareceria depois na lista
     if (get().isGenerating) return null;
+    const naMesmaSessao = acompanharSessao();
     set({ isGenerating: true, error: null });
     try {
       const response = await api.post<Report>("/reports", {
@@ -107,7 +112,10 @@ export const useReportsStore = create<ReportsState>((set, get) => ({
       return response.data;
     } catch (e) {
       const message = describeLoadFailure(e, "Falha ao gerar relatório");
-      if (!message) return null;
+      if (!message) {
+        if (naMesmaSessao()) set({ isGenerating: false });
+        return null;
+      }
       set({
         error: message,
         isGenerating: false,
