@@ -2,27 +2,31 @@ import React from "react";
 import { AccessibilityInfo } from "react-native";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 
+import ConfirmDialog from "../ConfirmDialog";
 import MfaPasswordForm from "../MfaPasswordForm";
 import { SessionEndedError } from "../../services/requestFailure";
-import { useConfirmStore } from "../../store/confirmStore";
+import { askConfirm, useConfirmStore } from "../../store/confirmStore";
 
 const SENHA = "senha-de-teste";
 
 type Props = React.ComponentProps<typeof MfaPasswordForm>;
 
-const montar = (props: Partial<Props> = {}) => {
+const montar = (props: Partial<Props> = {}, dialogo?: React.ReactNode) => {
   const onSubmit = jest.fn().mockResolvedValue(undefined);
   const onCancel = jest.fn();
   const tela = render(
-    <MfaPasswordForm
-      description="Confirme com sua senha."
-      submitLabel="Continuar"
-      submitAccessibilityLabel="Continuar cadastro"
-      failureMessage="Não foi possível começar o cadastro."
-      onSubmit={onSubmit}
-      onCancel={onCancel}
-      {...props}
-    />,
+    <>
+      <MfaPasswordForm
+        description="Confirme com sua senha."
+        submitLabel="Continuar"
+        submitAccessibilityLabel="Continuar cadastro"
+        failureMessage="Não foi possível começar o cadastro."
+        onSubmit={onSubmit}
+        onCancel={onCancel}
+        {...props}
+      />
+      {dialogo}
+    </>,
   );
   const campo = () => tela.getByLabelText("Sua senha");
   const botao = () => tela.getByLabelText("Continuar cadastro");
@@ -157,6 +161,38 @@ describe("MfaPasswordForm", () => {
     expect(campo().props.value).toBe("");
   });
 
+  it("tela fechada com o pedido no caminho não anuncia nem mostra a falha", async () => {
+    const anunciar = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+    let falhar: (motivo: unknown) => void = () => {};
+    const { enviar, unmount } = montar({
+      onSubmit: jest.fn(
+        () => new Promise<void>((_, reject) => (falhar = reject)),
+      ),
+    });
+    await enviar();
+
+    anunciar.mockClear();
+    unmount();
+    await act(async () => falhar(recusa("A senha não confere.")));
+
+    expect(anunciar).not.toHaveBeenCalled();
+    anunciar.mockRestore();
+  });
+
+  it("senha recusada depois de mostrada: a próxima nasce escondida", async () => {
+    const { campo, enviar, getByLabelText } = montar({
+      onSubmit: jest.fn().mockRejectedValue(recusa()),
+    });
+    fireEvent.changeText(campo(), SENHA);
+    fireEvent.press(getByLabelText("Mostrar senha"));
+    expect(campo().props.secureTextEntry).toBe(false);
+
+    await enviar();
+    fireEvent.changeText(campo(), "outra");
+
+    expect(campo().props.secureTextEntry).toBe(true);
+  });
+
   it("cancelar esvazia o campo e não envia nada", () => {
     const { campo, getByLabelText, onCancel, onSubmit } = montar();
     fireEvent.changeText(campo(), SENHA);
@@ -204,6 +240,87 @@ describe("MfaPasswordForm", () => {
       await pedido.onConfirm();
 
       expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    describe("um segundo toque com a pergunta aberta", () => {
+      const montarComDialogo = (props: Partial<Props> = {}) => {
+        const pergunta = {
+          title: "Desligar?",
+          confirmLabel: "Sim",
+          cancelLabel: "Não",
+        };
+        // Na mesma árvore: a biblioteca ignora toques na que não é a última
+        const form = montar({ confirm: pergunta, ...props }, <ConfirmDialog />);
+        const tocarDuasVezes = () => {
+          fireEvent.changeText(form.campo(), SENHA);
+          // Sem render entre os toques: só uma trava síncrona segura o segundo
+          act(() => {
+            const { onClick } = form.botao().props;
+            const toque = { stopPropagation: () => {} };
+            onClick(toque);
+            onClick(toque);
+          });
+        };
+        const responder = (rotulo: string) =>
+          act(async () => {
+            fireEvent.press(form.getByText(rotulo));
+          });
+        return { ...form, tocarDuasVezes, responder };
+      };
+
+      it("não troca a pergunta: confirmar envia a senha uma vez", async () => {
+        const { onSubmit, responder, tocarDuasVezes } = montarComDialogo();
+
+        tocarDuasVezes();
+        await responder("Sim");
+
+        expect(onSubmit.mock.calls).toEqual([[SENHA]]);
+      });
+
+      it("depois de cancelar, uma nova tentativa pergunta e envia", async () => {
+        const { campo, onSubmit, responder, tocarDuasVezes } =
+          montarComDialogo();
+        tocarDuasVezes();
+        await responder("Não");
+        expect(campo().props.value).toBe("");
+
+        tocarDuasVezes();
+        await responder("Sim");
+
+        expect(onSubmit.mock.calls).toEqual([[SENHA]]);
+      });
+
+      it("depois de confirmar e falhar, uma nova tentativa envia", async () => {
+        const onSubmit = jest.fn().mockRejectedValue(recusa());
+        const { responder, tocarDuasVezes } = montarComDialogo({ onSubmit });
+        tocarDuasVezes();
+        await responder("Sim");
+
+        tocarDuasVezes();
+        await responder("Sim");
+
+        expect(onSubmit.mock.calls).toEqual([[SENHA], [SENHA]]);
+      });
+
+      it.each([
+        ["a sessão termina", () => useConfirmStore.getState().reset()],
+        [
+          "outra pergunta a substitui",
+          () => {
+            askConfirm({ title: "Outra", onConfirm: jest.fn() });
+            useConfirmStore.getState().dismiss();
+          },
+        ],
+      ])("quando %s sem resposta, volta a perguntar", async (_, encerrar) => {
+        const { onSubmit, responder, tocarDuasVezes } = montarComDialogo();
+        tocarDuasVezes();
+        act(encerrar);
+
+        tocarDuasVezes();
+        await responder("Sim");
+
+        expect(onSubmit.mock.calls).toEqual([[SENHA]]);
+      });
     });
   });
 });

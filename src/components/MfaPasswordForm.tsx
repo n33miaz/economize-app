@@ -12,7 +12,11 @@ import {
   describeSaveFailure,
   isSessionEnded,
 } from "../services/requestFailure";
-import { askConfirm, type ConfirmOptions } from "../store/confirmStore";
+import {
+  askConfirm,
+  useConfirmStore,
+  type ConfirmOptions,
+} from "../store/confirmStore";
 import { useTheme } from "../theme/ThemeProvider";
 import { radius, spacing } from "../theme/ds";
 import FloatingLabelInput from "./FloatingLabelInput";
@@ -58,6 +62,8 @@ export default function MfaPasswordForm({
   const passwordRef = useRef("");
   // O `working` só chega no próximo render; o segundo toque chega antes
   const workingRef = useRef(false);
+  const questionRef = useRef<ConfirmOptions | null>(null);
+  const mountedRef = useRef(false);
 
   const change = (value: string) => {
     passwordRef.current = value;
@@ -65,12 +71,13 @@ export default function MfaPasswordForm({
     setError(null);
   };
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
       passwordRef.current = "";
-    },
-    [],
-  );
+    };
+  }, []);
 
   const send = async () => {
     const typed = passwordRef.current;
@@ -90,11 +97,12 @@ export default function MfaPasswordForm({
         failure,
         refused ? "Senha incorreta." : failureMessage,
       );
-    } finally {
-      workingRef.current = false;
-      setWorking(false);
-      change("");
     }
+    workingRef.current = false;
+    // A tela fechou antes da resposta: não há onde mostrar nem a quem avisar
+    if (!mountedRef.current) return;
+    setWorking(false);
+    change("");
     // Vazia quando a sessão acabou: não há a quem avisar
     if (!message) return;
     setError(message);
@@ -106,7 +114,20 @@ export default function MfaPasswordForm({
 
   const submit = () => {
     if (!confirm) return send();
-    askConfirm({ ...confirm, onConfirm: send, onCancel: () => change("") });
+    // Perguntar de novo trocaria a pergunta aberta, e o store responderia a
+    // primeira com o `onCancel`, que esvazia a senha. Quem diz se ela ainda
+    // está aberta é o store: o fim da sessão a fecha sem avisar ninguém
+    const open = useConfirmStore.getState().request;
+    if (workingRef.current || (open && open === questionRef.current)) return;
+    const question: ConfirmOptions = {
+      ...confirm,
+      onConfirm: send,
+      onCancel: () => {
+        if (mountedRef.current) change("");
+      },
+    };
+    questionRef.current = question;
+    askConfirm(question);
   };
 
   const disabled = working || !password.trim();
