@@ -202,12 +202,14 @@ export function settleGlobalRefusal(
   }
 
   if (failure.kind !== "unauthorized") return null;
+  // Só acaba a sessão que existia: recusa de pedido sem token (senha ou
+  // código errado) é resposta para o formulário, que tem a própria frase
+  if (!sentWith) return error;
 
   const { useAuthStore } = require("../store/authStore");
   const { showToast } = useToastStore.getState();
   const auth = useAuthStore.getState();
   const deletion = deletionMarkBefore !== undefined;
-  // Pela conta que PEDIU: o 401 do login, sem sessão, é só senha errada
   const { mark, end } = decideDeletion({
     deletion,
     status: failure.status,
