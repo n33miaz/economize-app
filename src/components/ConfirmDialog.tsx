@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef } from "react";
 import {
   BackHandler,
   Platform,
@@ -7,7 +7,7 @@ import {
   View,
 } from "react-native";
 
-import { summarizeErrorForLog } from "../services/requestFailure";
+import { useDialogKeyboard } from "../hooks/useDialogKeyboard";
 import { useConfirmStore } from "../store/confirmStore";
 import { useTheme } from "../theme/ThemeProvider";
 import { radius, shadow, spacing } from "../theme/ds";
@@ -36,37 +36,27 @@ export const DIALOG_GUTTER = spacing[5];
 export default function ConfirmDialog() {
   const t = useTheme();
   const request = useConfirmStore((s) => s.request);
-  const dismiss = useConfirmStore((s) => s.dismiss);
-  const [busy, setBusy] = useState(false);
+  // A ação confirmada ainda roda (excluir categoria vai à API): os botões
+  // ficam travados até ela terminar
+  const busy = useConfirmStore((s) => s.running !== null);
+  const confirm = useConfirmStore((s) => s.confirm);
+  const cancel = useConfirmStore((s) => s.cancel);
 
   const visible = request !== null;
 
-  const handleCancel = useCallback(() => {
-    if (busy) return;
-    request?.onCancel?.();
-    dismiss();
-  }, [busy, request, dismiss]);
+  const cardRef = useRef<View>(null);
+  const cancelRef = useRef<View>(null);
+  const backdropRef = useRef<View>(null);
 
-  const handleConfirm = useCallback(async () => {
-    if (!request || busy) return;
-    try {
-      // onConfirm pode ser async (excluir categoria vai à API): trava os
-      // botões até resolver para não disparar a ação duas vezes
-      setBusy(true);
-      await request.onConfirm();
-    } catch (error) {
-      // Quem chamou é quem sabe o que a falha significa para o usuário (e
-      // mostra o toast). Aqui só não pode ESCAPAR: um handler de toque que
-      // rejeita vira unhandled rejection, que no navegador é erro de console
-      // sem nada na tela — e o diálogo já fechou pelo `finally`
-      // Só o resumo: a ação quase sempre é uma chamada à API, e o erro do
-      // axios inteiro despejaria o Bearer e o corpo enviado no console
-      console.error("Ação confirmada falhou:", summarizeErrorForLog(error));
-    } finally {
-      setBusy(false);
-      dismiss();
-    }
-  }, [request, busy, dismiss]);
+  // Vai a pergunta desenhada, e não a que estiver no store: a segunda tecla
+  // chega antes do render, e responderia a uma pergunta que ninguém leu
+  const handleCancel = useCallback(() => {
+    if (request) cancel(request);
+  }, [request, cancel]);
+
+  const handleConfirm = useCallback(() => {
+    if (request) void confirm(request);
+  }, [request, confirm]);
 
   // O voltar do Android cancela. Era de graça enquanto isto era um `Modal`
   // (`onRequestClose`); sem ele, o voltar navegaria a tela de trás com um
@@ -80,20 +70,25 @@ export default function ConfirmDialog() {
     return () => inscricao.remove();
   }, [visible, handleCancel]);
 
-  // Esc cancela no navegador — no celular quem faz esse papel é o botão voltar
-  useEffect(() => {
-    if (Platform.OS !== "web" || !visible) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") handleCancel();
-      if (event.key === "Enter") handleConfirm();
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [visible, handleCancel, handleConfirm]);
+  // No navegador o Enter confirma, menos com o foco em quem cancela. O botão
+  // focado também é resolvido aqui, porque a tecla não passa do diálogo
+  const handleEnter = useCallback(
+    (focused: unknown) => {
+      const onCancelButton =
+        focused !== null &&
+        (focused === cancelRef.current || focused === backdropRef.current);
+      if (onCancelButton) handleCancel();
+      else handleConfirm();
+    },
+    [handleCancel, handleConfirm],
+  );
 
-  useEffect(() => {
-    if (!visible) setBusy(false);
-  }, [visible]);
+  useDialogKeyboard({
+    content: request,
+    dialogRef: cardRef,
+    onEnter: handleEnter,
+    onEscape: handleCancel,
+  });
 
   if (!request) return null;
 
@@ -123,14 +118,22 @@ export default function ConfirmDialog() {
       >
         {/* Toque fora cancela, mesmo contrato do sheet */}
         <TouchableOpacity
+          ref={backdropRef}
           style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
           activeOpacity={1}
           onPress={handleCancel}
           accessibilityLabel={request.cancelLabel ?? "Cancelar"}
         />
         <View
+          ref={cardRef}
           testID="confirm-dialog-card"
           accessibilityViewIsModal
+          // O foco entra pelo cartão: é isto que o leitor de tela anuncia
+          {...(Platform.OS === "web" && {
+            role: "dialog",
+            "aria-modal": true,
+            "aria-label": request.title,
+          })}
           style={[
             {
               width: "100%",
@@ -177,6 +180,7 @@ export default function ConfirmDialog() {
             }}
           >
             <TouchableOpacity
+              ref={cancelRef}
               onPress={handleCancel}
               disabled={busy}
               activeOpacity={0.85}

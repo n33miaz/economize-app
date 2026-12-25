@@ -14,11 +14,11 @@ import Animated from "react-native-reanimated";
 
 import ErrorState from "../components/ErrorState";
 import FloatingLabelInput from "../components/FloatingLabelInput";
+import MfaPasswordForm from "../components/MfaPasswordForm";
 import PageContainer from "../components/PageContainer";
 import ScreenHeader from "../components/ScreenHeader";
 import SectionTitle from "../components/SectionTitle";
 import Skeleton from "../components/Skeleton";
-import { askConfirm } from "../store/confirmStore";
 import { useToastStore } from "../store/toastStore";
 import { useTheme } from "../theme/ThemeProvider";
 import { radius, spacing } from "../theme/ds";
@@ -62,7 +62,8 @@ export default function Security() {
   // Os códigos aparecem UMA vez; enquanto estão na tela, o usuário precisa
   // conseguir copiá-los antes de sair
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
-  const [password, setPassword] = useState("");
+  // Qual pedido de senha está aberto; a senha em si é só do formulário
+  const [asking, setAsking] = useState<"setup" | "codes" | null>(null);
 
   const carregar = useCallback(async () => {
     setLoading(true);
@@ -80,16 +81,10 @@ export default function Security() {
     carregar();
   }, [carregar]);
 
-  const comecarCadastro = async () => {
-    setWorking(true);
-    try {
-      setSetup(await startMfaSetup());
-      setCode("");
-    } catch {
-      showToast("Não foi possível começar o cadastro.", "error");
-    } finally {
-      setWorking(false);
-    }
+  const comecarCadastro = async (password: string) => {
+    setSetup(await startMfaSetup(password));
+    setCode("");
+    setAsking(null);
   };
 
   const confirmar = async () => {
@@ -111,68 +106,36 @@ export default function Security() {
 
   // Gerar um lote novo mata o anterior por inteiro — quem guardou os códigos
   // impressos ou num gerenciador perde a saída de emergência sem perceber.
-  // Por isso pede confirmação, como o "Desligar", e nunca vai num toque só
-  const girarCodigos = () => {
-    askConfirm({
-      title: "Gerar novos códigos de recuperação",
-      message:
-        "Os códigos que você guardou deixam de valer na hora. Você vai precisar guardar os novos.",
-      confirmLabel: "Gerar novos",
-      destructive: true,
-      onConfirm: async () => {
-        setWorking(true);
-        try {
-          setRecoveryCodes(await rotateMfaRecoveryCodes());
-          await carregar();
-        } catch {
-          showToast("Não foi possível gerar códigos novos.", "error");
-        } finally {
-          setWorking(false);
-        }
-      },
-    });
+  // Por isso o formulário avisa antes, e nunca vai num toque só
+  const girarCodigos = async (password: string) => {
+    setRecoveryCodes(await rotateMfaRecoveryCodes(password));
+    setAsking(null);
+    await carregar();
   };
 
-  const desligar = () => {
-    if (!password) {
-      showToast("Digite sua senha para desligar.", "warning");
-      return;
+  const desligar = async (password: string) => {
+    try {
+      await disableMfa(password);
+      setRecoveryCodes(null);
+      await carregar();
+      showToast("Verificação em duas etapas desligada.", "success");
+    } catch (error) {
+      // Só a recusa da senha (400 da regra, 401) é "Senha incorreta".
+      // Offline, servidor acordando ou 500 diziam a mesma coisa, e a
+      // pessoa redigitava a senha certa sem fim
+      const status = (error as { response?: { status?: number } } | null)
+        ?.response?.status;
+      if (!isSessionEnded(error) && (status === 400 || status === 401)) {
+        showToast("Senha incorreta.", "error");
+      } else {
+        const mensagem = describeSaveFailure(
+          error,
+          "Não foi possível desligar agora.",
+        );
+        // Vazia quando a sessão acabou: quem sai não leva toast
+        if (mensagem) showToast(mensagem, "error");
+      }
     }
-    askConfirm({
-      title: "Desligar a verificação em duas etapas",
-      message:
-        "Sua conta volta a ser protegida apenas pela senha. Os códigos de recuperação são apagados.",
-      confirmLabel: "Desligar",
-      destructive: true,
-      onConfirm: async () => {
-        setWorking(true);
-        try {
-          await disableMfa(password);
-          setPassword("");
-          setRecoveryCodes(null);
-          await carregar();
-          showToast("Verificação em duas etapas desligada.", "success");
-        } catch (error) {
-          // Só a recusa da senha (400 da regra, 401) é "Senha incorreta".
-          // Offline, servidor acordando ou 500 diziam a mesma coisa, e a
-          // pessoa redigitava a senha certa sem fim
-          const status = (error as { response?: { status?: number } } | null)
-            ?.response?.status;
-          if (!isSessionEnded(error) && (status === 400 || status === 401)) {
-            showToast("Senha incorreta.", "error");
-          } else {
-            const mensagem = describeSaveFailure(
-              error,
-              "Não foi possível desligar agora.",
-            );
-            // Vazia quando a sessão acabou: quem sai não leva toast
-            if (mensagem) showToast(mensagem, "error");
-          }
-        } finally {
-          setWorking(false);
-        }
-      },
-    });
   };
 
   /** No aparelho não há área de transferência: o texto fica selecionável. */
@@ -191,6 +154,7 @@ export default function Security() {
       <ScrollView
         contentContainerStyle={{ padding: spacing[5], paddingBottom: spacing[8] }}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
         {loading ? (
           <View style={{ gap: spacing[3] }}>
@@ -360,23 +324,29 @@ export default function Security() {
                   sua senha. Funciona com Google Authenticator, Authy, 1Password
                   ou qualquer aplicativo de autenticação.
                 </Text>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel="Ativar verificação em duas etapas"
-                  disabled={working}
-                  onPress={comecarCadastro}
-                  activeOpacity={0.85}
-                  style={{
-                    backgroundColor: t.accent.neon,
-                    borderRadius: radius.full,
-                    paddingVertical: spacing[4],
-                    alignItems: "center",
-                    opacity: working ? 0.7 : 1,
-                  }}
-                >
-                  {working ? (
-                    <ActivityIndicator color={t.text.inverse} />
-                  ) : (
+                {asking === "setup" ? (
+                  <MfaPasswordForm
+                    description="Para começar, confirme com sua senha."
+                    submitLabel="Continuar"
+                    submitAccessibilityLabel="Continuar cadastro"
+                    failureMessage="Não foi possível começar o cadastro."
+                    autoFocus
+                    onSubmit={comecarCadastro}
+                    onCancel={() => setAsking(null)}
+                  />
+                ) : (
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="Ativar verificação em duas etapas"
+                    onPress={() => setAsking("setup")}
+                    activeOpacity={0.85}
+                    style={{
+                      backgroundColor: t.accent.neon,
+                      borderRadius: radius.full,
+                      paddingVertical: spacing[4],
+                      alignItems: "center",
+                    }}
+                  >
                     <Text
                       style={{
                         color: t.text.inverse,
@@ -386,8 +356,8 @@ export default function Security() {
                     >
                       Ativar
                     </Text>
-                  )}
-                </TouchableOpacity>
+                  </TouchableOpacity>
+                )}
               </Animated.View>
             )}
 
@@ -503,76 +473,66 @@ export default function Security() {
                 style={{ marginTop: spacing[6] }}
               >
                 <SectionTitle>Gerenciar</SectionTitle>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel="Gerar novos códigos de recuperação"
-                  disabled={working}
-                  onPress={girarCodigos}
-                  activeOpacity={0.7}
-                  style={{
-                    backgroundColor: t.background.elevated,
-                    borderRadius: radius.xl,
-                    borderWidth: 1,
-                    borderColor: t.border.default,
-                    padding: spacing[4],
-                    marginBottom: spacing[5],
-                  }}
-                >
-                  <Text style={{ color: t.text.primary, fontWeight: "700" }}>
-                    Gerar novos códigos de recuperação
-                  </Text>
-                  <Text
-                    style={{
-                      color: t.text.secondary,
-                      fontSize: 13,
-                      marginTop: 2,
-                    }}
-                  >
-                    O lote anterior deixa de valer por inteiro.
-                  </Text>
-                </TouchableOpacity>
-
-                <Text
-                  style={{
-                    color: t.text.secondary,
-                    fontSize: 14,
-                    lineHeight: 20,
-                    marginBottom: spacing[3],
-                  }}
-                >
-                  Para desligar, confirme com sua senha — não com um código.
-                  Quem está com seu celular na mão tem o autenticador ali; a
-                  senha é o que essa pessoa não tem.
-                </Text>
-                <View style={{ marginBottom: spacing[4] }}>
-                  <FloatingLabelInput
-                    label="Sua senha"
-                    value={password}
-                    onChangeText={setPassword}
-                    secureTextEntry
+                {asking === "codes" ? (
+                  <MfaPasswordForm
+                    key="codes"
+                    description="Os códigos que você guardou deixam de valer na hora, e você vai precisar guardar os novos. Confirme com sua senha."
+                    submitLabel="Gerar novos"
+                    submitAccessibilityLabel="Gerar novos códigos"
+                    failureMessage="Não foi possível gerar códigos novos."
+                    destructive
+                    autoFocus
+                    onSubmit={girarCodigos}
+                    onCancel={() => setAsking(null)}
                   />
-                </View>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel="Desligar verificação em duas etapas"
-                  disabled={working}
-                  onPress={desligar}
-                  activeOpacity={0.85}
-                  style={{
-                    borderRadius: radius.full,
-                    borderWidth: 1,
-                    borderColor: t.semantic.danger,
-                    paddingVertical: spacing[4],
-                    alignItems: "center",
-                    opacity: working ? 0.6 : 1,
-                  }}
-                >
-                  <Text
-                    style={{ color: t.semantic.danger, fontWeight: "700" }}
-                  >
-                    Desligar
-                  </Text>
-                </TouchableOpacity>
+                ) : (
+                  <>
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel="Gerar novos códigos de recuperação"
+                      onPress={() => setAsking("codes")}
+                      activeOpacity={0.7}
+                      style={{
+                        backgroundColor: t.background.elevated,
+                        borderRadius: radius.xl,
+                        borderWidth: 1,
+                        borderColor: t.border.default,
+                        padding: spacing[4],
+                        marginBottom: spacing[5],
+                      }}
+                    >
+                      <Text style={{ color: t.text.primary, fontWeight: "700" }}>
+                        Gerar novos códigos de recuperação
+                      </Text>
+                      <Text
+                        style={{
+                          color: t.text.secondary,
+                          fontSize: 13,
+                          marginTop: 2,
+                        }}
+                      >
+                        O lote anterior deixa de valer por inteiro.
+                      </Text>
+                    </TouchableOpacity>
+
+                    <MfaPasswordForm
+                      key="disable"
+                      description="Para desligar, confirme com sua senha — não com um código. Quem está com seu celular na mão tem o autenticador ali; a senha é o que essa pessoa não tem."
+                      submitLabel="Desligar"
+                      submitAccessibilityLabel="Desligar verificação em duas etapas"
+                      failureMessage="Não foi possível desligar agora."
+                      destructive
+                      confirm={{
+                        title: "Desligar a verificação em duas etapas",
+                        message:
+                          "Sua conta volta a ser protegida apenas pela senha. Os códigos de recuperação são apagados.",
+                        confirmLabel: "Desligar",
+                        destructive: true,
+                      }}
+                      onSubmit={desligar}
+                    />
+                  </>
+                )}
               </Animated.View>
             )}
           </>

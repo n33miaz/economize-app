@@ -71,6 +71,26 @@ describe("FloatingLabelInput Component", () => {
     expect(queryByLabelText("Ocultar senha")).toBeTruthy();
   });
 
+  it("campo esvaziado pelo formulário volta a esconder o texto", () => {
+    const campo = (value: string) => (
+      <FloatingLabelInput
+        label="Senha"
+        value={value}
+        onChangeText={jest.fn()}
+        secureTextEntry
+      />
+    );
+    const { getByLabelText, rerender } = render(campo("123456"));
+    fireEvent.press(getByLabelText("Mostrar senha"));
+    expect(getByLabelText("Senha").props.secureTextEntry).toBe(false);
+
+    rerender(campo(""));
+    rerender(campo("7"));
+
+    expect(getByLabelText("Senha").props.secureTextEntry).toBe(true);
+    expect(getByLabelText("Mostrar senha")).toBeTruthy();
+  });
+
   it("deve repassar props extras ao TextInput", () => {
     const { getByLabelText } = render(
       <FloatingLabelInput

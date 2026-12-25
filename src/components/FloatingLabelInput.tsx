@@ -65,6 +65,9 @@ export default function FloatingLabelInput({
   const [showPassword, setShowPassword] = useState(false);
 
   const hasContent = value.length > 0;
+  // Campo vazio não tem o botão de ocultar: sem isto, a próxima senha seria
+  // digitada à mostra. No render, e não num efeito, para nenhum quadro escapar
+  if (!hasContent && showPassword) setShowPassword(false);
   const isFloated = isFocused || hasContent;
   const hasError = Boolean(error);
 
