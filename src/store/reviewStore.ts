@@ -15,6 +15,7 @@ import {
   describeSaveFailure,
 } from "../services/requestFailure";
 import { applyTransactionToGroups } from "../utils/transactions";
+import { acompanharSessao } from "./sessionReset";
 
 /**
  * Grupos por requisição no salvamento em massa.
@@ -85,6 +86,7 @@ export const useReviewStore = create<ReviewState>((set, get) => ({
 
   fetchQueue: async (scope) => {
     const uploadIds = !scope ? null : typeof scope === "string" ? [scope] : scope;
+    const naMesmaSessao = acompanharSessao();
     set({
       isLoading: true,
       error: null,
@@ -105,7 +107,10 @@ export const useReviewStore = create<ReviewState>((set, get) => ({
         e,
         "Falha ao carregar a fila de revisão.",
       );
-      if (!message) return;
+      if (!message) {
+        if (naMesmaSessao()) set({ isLoading: false });
+        return;
+      }
       set({
         error: message,
         isLoading: false,
@@ -123,6 +128,7 @@ export const useReviewStore = create<ReviewState>((set, get) => ({
   },
 
   apply: async (items) => {
+    const naMesmaSessao = acompanharSessao();
     set({ isApplying: true, error: null });
     try {
       const outcome = await applyReview(items);
@@ -144,7 +150,10 @@ export const useReviewStore = create<ReviewState>((set, get) => ({
       return outcome.confirmed;
     } catch (e) {
       const message = describeSaveFailure(e, "Falha ao aplicar revisão.");
-      if (!message) return 0;
+      if (!message) {
+        if (naMesmaSessao()) set({ isApplying: false });
+        return 0;
+      }
       set({
         error: message,
         isApplying: false,
@@ -155,6 +164,7 @@ export const useReviewStore = create<ReviewState>((set, get) => ({
 
   applyMany: async (items) => {
     if (items.length === 0) return { confirmed: 0, failedItems: [] };
+    const naMesmaSessao = acompanharSessao();
     set({ isApplying: true, error: null, applyProgress: { done: 0, total: items.length } });
 
     let confirmed = 0;
@@ -182,7 +192,10 @@ export const useReviewStore = create<ReviewState>((set, get) => ({
           "Parte das escolhas não foi salva.",
         );
         // Sessão encerrada: as levas seguintes seriam de quem já saiu
-        if (!message) return { confirmed, failedItems };
+        if (!message) {
+          if (naMesmaSessao()) set({ isApplying: false, applyProgress: null });
+          return { confirmed, failedItems };
+        }
         set({ error: message });
       }
       set({
@@ -212,6 +225,7 @@ export const useReviewStore = create<ReviewState>((set, get) => ({
   },
 
   recategorize: async () => {
+    const naMesmaSessao = acompanharSessao();
     set({ isApplying: true, error: null });
     try {
       const outcome = await recategorizePending();
@@ -238,7 +252,10 @@ export const useReviewStore = create<ReviewState>((set, get) => ({
         e,
         "Não foi possível reexaminar a fila.",
       );
-      if (!message) return { ok: false, resolved: 0, message: "" };
+      if (!message) {
+        if (naMesmaSessao()) set({ isApplying: false });
+        return { ok: false, resolved: 0, message: "" };
+      }
       set({
         isApplying: false,
         error: message,
@@ -252,6 +269,7 @@ export const useReviewStore = create<ReviewState>((set, get) => ({
   },
 
   confirmAll: async () => {
+    const naMesmaSessao = acompanharSessao();
     set({ isApplying: true, error: null });
     try {
       const scope = get().uploadIds ?? get().uploadId ?? undefined;
@@ -276,7 +294,10 @@ export const useReviewStore = create<ReviewState>((set, get) => ({
       return outcome.confirmed;
     } catch (e) {
       const message = describeSaveFailure(e, "Falha ao confirmar tudo.");
-      if (!message) return 0;
+      if (!message) {
+        if (naMesmaSessao()) set({ isApplying: false });
+        return 0;
+      }
       set({
         error: message,
         isApplying: false,

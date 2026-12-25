@@ -24,7 +24,7 @@ export interface NavegadorDeArquivo extends StatementNavigator {
  * se parqueia e se leva até lá.
  *
  * O mesmo evento `url` também traz a volta do conector bancário
- * (`economize://conectar#item=...`), escutada dentro da tela de Extrato. Os dois
+ * (`economize://conectar#item=...`), escutada por `useBankReturn`. Os dois
  * caminhos não se atrapalham porque a separação é por esquema: `ehArquivoDeFora`
  * só reconhece `content://` e `file://`, que nenhum link nosso usa.
  */

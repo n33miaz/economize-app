@@ -2,6 +2,7 @@ import { create } from "zustand";
 
 import { type CommitmentsPanel, getCommitments } from "../services/api";
 import { describeLoadFailure } from "../services/requestFailure";
+import { acompanharSessao } from "./sessionReset";
 
 /**
  * Quanto tempo a resposta vale antes de pedir de novo.
@@ -53,6 +54,7 @@ export const useCommitmentsStore = create<CommitmentsState>((set, get) => ({
       state.fetchedAt != null && Date.now() - state.fetchedAt < COMMITMENTS_TTL_MS;
     if (state.hasLoadedOnce && fresca && !force) return;
 
+    const naMesmaSessao = acompanharSessao();
     set({ isLoading: true, error: null });
     try {
       const panel = await getCommitments();
@@ -69,8 +71,11 @@ export const useCommitmentsStore = create<CommitmentsState>((set, get) => ({
         e,
         "Não foi possível carregar seus compromissos agora.",
       );
-      // Frase vazia é sessão encerrada: o reset do fim da sessão já zera tudo
-      if (!message) return;
+      // Frase vazia é sessão encerrada: nada a dizer, só a marca a soltar
+      if (!message) {
+        if (naMesmaSessao()) set({ isLoading: false });
+        return;
+      }
       set({ isLoading: false, error: message });
     }
   },

@@ -31,6 +31,7 @@ import {
 } from "../services/api";
 import { DEFAULT_FOREIGN_MARKET } from "../utils/investments";
 import { describeLoadFailure } from "../services/requestFailure";
+import { acompanharSessao } from "./sessionReset";
 
 /**
  * Investimentos consolidados (EC-15x).
@@ -210,6 +211,7 @@ export const useInvestmentStore = create<InvestmentState>((set, get) => {
     if (current.loading) return;
     if (!force && isFresh(current)) return;
 
+    const naMesmaSessao = acompanharSessao();
     setSlice(key, { ...current, loading: true, error: null });
     try {
       setSlice(key, loaded(await loader()));
@@ -219,7 +221,10 @@ export const useInvestmentStore = create<InvestmentState>((set, get) => {
         return;
       }
       const message = describeLoadFailure(e, failure);
-      if (!message) return;
+      if (!message) {
+        if (naMesmaSessao()) setSlice(key, current);
+        return;
+      }
       setSlice(key, {
         ...current,
         loading: false,
@@ -316,6 +321,7 @@ export const useInvestmentStore = create<InvestmentState>((set, get) => {
       if (current.loading) return;
       if (!force && isFresh(current)) return;
 
+      const naMesmaSessao = acompanharSessao();
       setQuote(key, { ...current, loading: true, error: null });
       try {
         setQuote(key, loaded(await getForeignQuote(key, market)));
@@ -333,7 +339,10 @@ export const useInvestmentStore = create<InvestmentState>((set, get) => {
           return;
         }
         const message = describeLoadFailure(e, "Cotação indisponível agora.");
-        if (!message) return;
+        if (!message) {
+          if (naMesmaSessao()) setQuote(key, current);
+          return;
+        }
         setQuote(key, {
           ...current,
           loading: false,
@@ -388,6 +397,7 @@ export const useInvestmentStore = create<InvestmentState>((set, get) => {
 
     sync: async () => {
       if (get().syncing) return null;
+      const naMesmaSessao = acompanharSessao();
       set({ syncing: true, syncError: null });
       try {
         const result = await syncInvestments();
@@ -410,7 +420,10 @@ export const useInvestmentStore = create<InvestmentState>((set, get) => {
               ? "Este servidor ainda não sincroniza investimentos."
               : "Não foi possível sincronizar agora.",
         );
-        if (!message) return null;
+        if (!message) {
+          if (naMesmaSessao()) set({ syncing: false });
+          return null;
+        }
         set({
           syncing: false,
           syncError: message,

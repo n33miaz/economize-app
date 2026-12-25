@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import api from "../services/api";
 import { describeLoadFailure } from "../services/requestFailure";
+import { acompanharSessao } from "./sessionReset";
 
 export interface Transaction {
   id: string;
@@ -49,6 +50,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
     ) {
       return;
     }
+    const naMesmaSessao = acompanharSessao();
     set({ isLoading: true, error: null });
     try {
       const response = await api.get<Transaction[]>("/wallet/transactions");
@@ -64,7 +66,10 @@ export const useWalletStore = create<WalletState>((set, get) => ({
       // causa quando é de transporte (offline, servidor acordando).
       // `fetchedAt` não avança: falha não vale como leitura boa
       const message = describeLoadFailure(error, "Erro ao carregar carteira");
-      if (!message) return;
+      if (!message) {
+        if (naMesmaSessao()) set({ isLoading: false });
+        return;
+      }
       set({
         error: message,
         isLoading: false,
@@ -73,6 +78,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
   },
 
   addTransaction: async (transaction) => {
+    const naMesmaSessao = acompanharSessao();
     set({ isLoading: true, error: null });
     try {
       const response = await api.post<Transaction>(
@@ -85,7 +91,10 @@ export const useWalletStore = create<WalletState>((set, get) => ({
       });
     } catch (error) {
       const message = describeLoadFailure(error, "Erro ao adicionar transação");
-      if (!message) throw error;
+      if (!message) {
+        if (naMesmaSessao()) set({ isLoading: false });
+        throw error;
+      }
       set({
         error: message,
         isLoading: false,
@@ -95,6 +104,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
   },
 
   removeTransaction: async (id) => {
+    const naMesmaSessao = acompanharSessao();
     set({ isLoading: true, error: null });
     try {
       await api.delete(`/wallet/transactions/${id}`);
@@ -104,7 +114,10 @@ export const useWalletStore = create<WalletState>((set, get) => ({
       });
     } catch (error) {
       const message = describeLoadFailure(error, "Erro ao remover transação");
-      if (!message) throw error;
+      if (!message) {
+        if (naMesmaSessao()) set({ isLoading: false });
+        throw error;
+      }
       set({
         error: message,
         isLoading: false,

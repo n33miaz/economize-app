@@ -37,6 +37,9 @@ const storeFiles = fs
  * um campo listado aqui que passe a ser limpo também, para a lista não mentir.
  */
 const KEPT_ON_DEVICE: Record<string, string[]> = {
+  // O resumo do endereço com que o APP abriu: impede que ele seja relido com
+  // outra pessoa na conta, e não diz qual foi o endereço
+  bankReturnStore: ["aberturaLida"],
   // O arquivo que o Android entregou ("Abrir com") atravessa a tela de login
   bankStore: ["arquivoRecebido"],
   // Cotação pública e filtros de lista; só os retratos dos favoritos caem

@@ -144,6 +144,12 @@ export const SESSION_RESETS: Record<string, SessionReset> = {
 export const PERSONAL_RESETS: Record<string, SessionReset> = {
   // A conversa com o Nino cita gastos e saldos, e fica no disco sem prazo
   aiStore: { load: () => require("./aiStore").useAiStore },
+  // O retorno da conexão bancária à espera de sessão. Atravessa a saída e o
+  // login da mesma pessoa, que é quem o conclui; o porquê está no store
+  bankReturnStore: {
+    load: () => require("./bankReturnStore").useBankReturnStore,
+    method: "resetDeOutraPessoa",
+  },
   // Os ativos que a pessoa acompanha
   favoritesStore: { load: () => require("./favoritesStore").useFavoritesStore },
   // SÓ os retratos dos favoritos. Cotação é pública e fica
@@ -209,6 +215,26 @@ function run(name: string, entry: SessionReset): void {
   }
 }
 
+// Quantas vezes os stores foram limpos; muda em toda saída e em toda entrada
+let limpezas = 0;
+
+/**
+ * Chamado antes de ligar uma marca de ocupado (`isLoading`, `isSaving`…).
+ * Devolve quem responde, no fim do pedido, se a marca ainda é daquele pedido.
+ *
+ * <p>A troca de senha renova o token sem limpar nada: a resposta do pedido
+ * antigo volta como sessão encerrada, e só quem ligou a marca pode desligá-la,
+ * ou o botão fica desabilitado até a pessoa sair. Depois de uma limpeza é o
+ * contrário: a marca ligada é de quem entrou, e a resposta atrasada não a toca.
+ *
+ * <p>Os stores que numeram as buscas não precisam disto: a limpeza avança o
+ * número, e a resposta atrasada já para nele.
+ */
+export function acompanharSessao(): () => boolean {
+  const inicio = limpezas;
+  return () => inicio === limpezas;
+}
+
 /**
  * Apaga o cache do que é do servidor — memória e disco.
  *
@@ -219,6 +245,7 @@ function run(name: string, entry: SessionReset): void {
  * alguma coisa tenha sido escrita entre a saída e a entrada.
  */
 export function clearSessionData(moment: SessionMoment = "exit"): void {
+  limpezas += 1;
   for (const [name, entry] of Object.entries(SESSION_RESETS)) {
     if (entry.only && entry.only !== moment) continue;
     run(name, entry);

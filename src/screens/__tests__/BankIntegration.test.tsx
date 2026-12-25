@@ -1,5 +1,5 @@
 import React from "react";
-import { ScrollView, SectionList, StyleSheet } from "react-native";
+import { Linking, ScrollView, SectionList, StyleSheet } from "react-native";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import {
   SafeAreaProvider,
@@ -42,6 +42,17 @@ jest.mock("../../services/api", () => ({
   getMergeSuggestions: jest.fn().mockResolvedValue([]),
   mergeAccounts: jest.fn().mockResolvedValue(0),
   describeRequestFailure: jest.fn(() => ({ kind: "UNKNOWN", message: "falhou" })),
+}));
+
+// O esquema vem do manifesto do build, que não existe no jest
+jest.mock("expo-linking", () => ({
+  createURL: (
+    caminho: string,
+    opcoes?: { queryParams?: Record<string, string> },
+  ) => {
+    const query = new URLSearchParams(opcoes?.queryParams).toString();
+    return `economize://${caminho}${query ? `?${query}` : ""}`;
+  },
 }));
 
 jest.mock("expo-document-picker", () => ({ getDocumentAsync: jest.fn() }));
@@ -176,6 +187,31 @@ describe("Extrato", () => {
     expect(atalhosHorizontais).toBeDefined();
     expect(atalhosHorizontais?.props.onScroll).toBeUndefined();
     expect(atalhosHorizontais?.props.scrollEventThrottle).toBeUndefined();
+  });
+
+  it("cada conexão iniciada leva no destino a sua própria marca", async () => {
+    const buildConnectUrl = jest.fn().mockResolvedValue("https://ponte.test");
+    jest.spyOn(Linking, "openURL").mockResolvedValue(true);
+    const relogio = jest.spyOn(Date, "now");
+    useConnectorStore.setState({
+      status: { enabled: true, configured: true, itemCount: 0 },
+      buildConnectUrl,
+    } as never);
+    const { getByLabelText } = montar();
+    const botao = getByLabelText("Conectar um banco pelo Open Finance");
+
+    for (const momento of [1000, 2000]) {
+      relogio.mockReturnValue(momento);
+      await act(async () => {
+        fireEvent.press(botao);
+      });
+    }
+    relogio.mockRestore();
+
+    expect(buildConnectUrl.mock.calls.map(([destino]) => destino)).toEqual([
+      "economize:///?conexao=1000",
+      "economize:///?conexao=2000",
+    ]);
   });
 
   it("lista o lançamento importado", async () => {

@@ -10,7 +10,6 @@ import {
   View,
   Text,
   SectionList,
-  Platform,
   TouchableOpacity,
   RefreshControl,
   Linking,
@@ -54,12 +53,13 @@ import type {
 } from "../services/api";
 import FlipCard, { useFlip } from "../components/FlipCard";
 import ProvenanceBack from "../components/ProvenanceBack";
+import { MARCA_DA_CONEXAO, novaMarca } from "../utils/bankReturnLog";
 import { summarizeProvenance } from "../utils/provenanceSummary";
 import { useAccountsStore } from "../store/accountsStore";
 import { useImportSourcesStore } from "../store/importSourcesStore";
 import { useBankStore } from "../store/bankStore";
 import { useCategoriesStore } from "../store/categoriesStore";
-import { parseConnectReturn, useConnectorStore } from "../store/connectorStore";
+import { useConnectorStore } from "../store/connectorStore";
 import { useFamilyStore } from "../store/familyStore";
 import {
   selectCycleAnchorDay,
@@ -452,7 +452,6 @@ export default function BankIntegration() {
   const connections = useConnectorStore((s) => s.items);
   const fetchItems = useConnectorStore((s) => s.fetchItems);
   const buildConnectUrl = useConnectorStore((s) => s.buildConnectUrl);
-  const finishConnect = useConnectorStore((s) => s.finishConnect);
   const unlink = useConnectorStore((s) => s.unlink);
   const isLinking = useConnectorStore((s) => s.isLinking);
   // EC-224: a legenda diz o que esta acontecendo de verdade, na ordem real
@@ -634,59 +633,14 @@ export default function BankIntegration() {
     ]),
   );
 
-  // EC-106: retorno da ponte de conexão bancária. O id vem no fragmento da
-  // URL — no aparelho pelo deep link `economize://`, na web pelo hash da
-  // própria página. Um caminho só de leitura para as duas plataformas.
-  const registrarRetorno = useCallback(
-    async (url: string | null | undefined) => {
-      const retorno = parseConnectReturn(url);
-      if (!retorno) return;
-      if ("cancelado" in retorno) return; // fechar o widget não é erro
-      if ("erro" in retorno) {
-        showToast(retorno.erro, "error");
-        return;
-      }
-      if (await finishConnect(retorno.itemId)) {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        showToast(
-          "Banco conectado. Sincronize para trazer as transações.",
-          "success",
-        );
-      } else {
-        showToast(
-          useConnectorStore.getState().error || "Não foi possível conectar.",
-          "error",
-        );
-      }
-    },
-    [finishConnect, showToast],
-  );
-
-  useEffect(() => {
-    // Duas entradas: o app já estava aberto (evento) ou foi aberto pelo link
-    const sub = Linking.addEventListener("url", ({ url }) =>
-      registrarRetorno(url),
-    );
-    Linking.getInitialURL().then(registrarRetorno);
-    if (Platform.OS === "web" && typeof window !== "undefined") {
-      // Na web não há deep link: a ponte devolve para a própria origem e o
-      // id chega no hash. Limpo depois de ler para o F5 não reprocessar
-      const href = window.location.href;
-      // O mesmo leitor decide se o hash é retorno da ponte: procurar palavras
-      // soltas na URL pegaria um `?item=` de outra tela
-      if (parseConnectReturn(href)) {
-        registrarRetorno(href);
-        window.history.replaceState(null, "", window.location.pathname);
-      }
-    }
-    return () => sub.remove();
-  }, [registrarRetorno]);
-
   const handleConectarBanco = async (itemId?: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     // `createURL` resolve o destino por plataforma: deep link no aparelho,
-    // URL da origem na web
-    const destino = ExpoLinking.createURL("/");
+    // URL da origem na web. Quem lê a volta é a raiz (`useBankReturn`), e a
+    // marca é o que distingue esta conexão de um link antigo entregue de novo
+    const destino = ExpoLinking.createURL("/", {
+      queryParams: { [MARCA_DA_CONEXAO]: novaMarca() },
+    });
     const url = await buildConnectUrl(destino, itemId);
     if (!url) {
       showToast(

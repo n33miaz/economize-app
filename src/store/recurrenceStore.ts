@@ -26,6 +26,7 @@ import {
   deriveMonthState,
   translateRecurrenceError,
 } from "../utils/recurrence";
+import { acompanharSessao } from "./sessionReset";
 
 /** Janelas que o servidor aceita na previsão. */
 export const FORECAST_WINDOWS = [1, 3, 6, 12] as const;
@@ -128,6 +129,7 @@ export const useRecurrenceStore = create<RecurrenceState>((set, get) => ({
   forecastError: null,
 
   fetchSeries: async () => {
+    const naMesmaSessao = acompanharSessao();
     set({ isLoading: true, error: null });
     try {
       const series = await getRecurrences();
@@ -137,7 +139,10 @@ export const useRecurrenceStore = create<RecurrenceState>((set, get) => ({
         e,
         "Falha ao carregar suas recorrências.",
       );
-      if (!message) return;
+      if (!message) {
+        if (naMesmaSessao()) set({ isLoading: false });
+        return;
+      }
       set({
         error: message,
         isLoading: false,
@@ -147,6 +152,7 @@ export const useRecurrenceStore = create<RecurrenceState>((set, get) => ({
   },
 
   fetchDismissed: async () => {
+    const naMesmaSessao = acompanharSessao();
     set({ isLoadingDismissed: true, dismissedError: null });
     try {
       const dismissed = await getRecurrences({ active: false });
@@ -158,7 +164,10 @@ export const useRecurrenceStore = create<RecurrenceState>((set, get) => ({
         e,
         "Falha ao carregar as recorrências descartadas.",
       );
-      if (!message) return;
+      if (!message) {
+        if (naMesmaSessao()) set({ isLoadingDismissed: false });
+        return;
+      }
       set({
         isLoadingDismissed: false,
         dismissedError: message,
@@ -329,7 +338,10 @@ export const useRecurrenceStore = create<RecurrenceState>((set, get) => ({
         e,
         "Falha ao calcular a previsão de saldo.",
       );
-      if (!message) return;
+      if (!message) {
+        set({ isForecastLoading: false });
+        return;
+      }
       set({
         forecastError: message,
         isForecastLoading: false,

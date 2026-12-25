@@ -2,6 +2,7 @@ import { create } from "zustand";
 
 import api, { type NewsArticle } from "../services/api";
 import { describeLoadFailure } from "../services/requestFailure";
+import { acompanharSessao } from "./sessionReset";
 
 /**
  * Recorte de notícias pedido por uma tela. Todos os campos são opcionais: sem
@@ -102,6 +103,7 @@ export const useNewsStore = create<NewsState>((set, get) => ({
     const running = inFlight.get(key);
     if (running) return running;
 
+    const naMesmaSessao = acompanharSessao();
     const request = (async () => {
       set((state) => ({
         loading: { ...state.loading, [key]: true },
@@ -130,7 +132,12 @@ export const useNewsStore = create<NewsState>((set, get) => ({
           e,
           "Não foi possível carregar as notícias.",
         );
-        if (!message) return;
+        if (!message) {
+          if (naMesmaSessao()) {
+            set((state) => ({ loading: { ...state.loading, [key]: false } }));
+          }
+          return;
+        }
         set((state) => ({
           loading: { ...state.loading, [key]: false },
           errors: { ...state.errors, [key]: message },

@@ -177,7 +177,10 @@ export const useFamilyStore = create<FamilyState>((set, get) => ({
         e,
         "Não foi possível carregar sua casa.",
       );
-      if (!message) return;
+      if (!message) {
+        set({ isLoading: false });
+        return;
+      }
       set({
         error: message,
         isLoading: false,
@@ -376,7 +379,10 @@ export const useFamilyStore = create<FamilyState>((set, get) => ({
         e,
         "Não foi possível carregar a análise da casa.",
       );
-      if (!message) return;
+      if (!message) {
+        set({ isAnalyticsLoading: false });
+        return;
+      }
       set({
         analyticsError: message,
         isAnalyticsLoading: false,
@@ -406,7 +412,10 @@ export const useFamilyStore = create<FamilyState>((set, get) => ({
         e,
         "Não foi possível carregar o extrato da casa.",
       );
-      if (!message) return;
+      if (!message) {
+        set({ isTransactionsLoading: false });
+        return;
+      }
       set({
         transactionsError: message,
         isTransactionsLoading: false,

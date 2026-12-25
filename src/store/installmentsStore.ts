@@ -2,6 +2,7 @@ import { create } from "zustand";
 
 import { type InstallmentOverview, getInstallments } from "../services/api";
 import { describeLoadFailure } from "../services/requestFailure";
+import { acompanharSessao } from "./sessionReset";
 
 /**
  * Quanto tempo uma resposta vale antes de a Home pedir de novo ao ganhar foco.
@@ -55,6 +56,7 @@ export const useInstallmentsStore = create<InstallmentsState>((set, get) => ({
       state.fetchedAt != null && Date.now() - state.fetchedAt < INSTALLMENTS_TTL_MS;
     if (state.hasLoadedOnce && fresca && !force) return;
 
+    const naMesmaSessao = acompanharSessao();
     set({ isLoading: true, error: null });
     try {
       const overview = await getInstallments();
@@ -73,7 +75,10 @@ export const useInstallmentsStore = create<InstallmentsState>((set, get) => ({
         e,
         "Não foi possível carregar seus parcelamentos agora.",
       );
-      if (!message) return;
+      if (!message) {
+        if (naMesmaSessao()) set({ isLoading: false });
+        return;
+      }
       set({
         isLoading: false,
         error: message,

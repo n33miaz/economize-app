@@ -121,7 +121,10 @@ export const useCatalogStore = create<CatalogState>((set, get) => ({
         e,
         "Não foi possível carregar o catálogo.",
       );
-      if (!message) return;
+      if (!message) {
+        set({ isLoading: false });
+        return;
+      }
       set({
         error: message,
         isLoading: false,
@@ -166,7 +169,10 @@ export const useCatalogStore = create<CatalogState>((set, get) => ({
         e,
         "Não foi possível carregar mais itens.",
       );
-      if (!message) return;
+      if (!message) {
+        set({ isLoadingMore: false });
+        return;
+      }
       set({
         error: message,
         isLoadingMore: false,

@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { useAuthStore } from "../store/authStore";
+import { useBankReturnStore } from "../store/bankReturnStore";
 import { usePreferencesStore } from "../store/preferencesStore";
 import { clearPersonalData } from "../store/sessionReset";
 import { clearCachedFiles } from "./cachedFiles";
@@ -37,6 +38,8 @@ export async function clearLocalData(): Promise<void> {
   // agora, e esquece quem foi a última — senão o `set` do logout abaixo
   // regravaria no disco recém-limpo o rastro de quem usou o aparelho
   clearPersonalData();
+  // Também o retorno do banco que esperava pela primeira pessoa a entrar
+  useBankReturnStore.getState().reset();
   useAuthStore.setState({ lastUserKey: null, pendingDeletion: null });
 
   useAuthStore.getState().logout();
@@ -57,6 +60,8 @@ export async function clearLocalData(): Promise<void> {
  */
 export async function forgetDeletedAccount(): Promise<void> {
   clearPersonalData();
+  // Também o retorno do banco que esperava pela primeira pessoa a entrar
+  useBankReturnStore.getState().reset();
   useAuthStore.setState({ lastUserKey: null, pendingDeletion: null });
   useAuthStore.getState().logout();
   await Promise.all([forgetDeviceToken(), clearCachedFiles()]);
