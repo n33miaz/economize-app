@@ -3,16 +3,13 @@ import {
   DimensionValue,
   LayoutChangeEvent,
   View,
-  type ViewStyle,
 } from "react-native";
 import Animated, {
   Easing,
   cancelAnimation,
-  interpolate,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withDelay,
   withRepeat,
   withSequence,
   withTiming,
@@ -191,33 +188,21 @@ export default function Skeleton({
 interface SkeletonCardProps {
   /** Linhas de texto abaixo do valor; alternam 100% e 60% de largura. */
   lines?: number;
-  /** Linha de título (120×14) e valor (70%×34): a forma do card numérico. */
-  header?: boolean;
-  style?: ViewStyle;
 }
 
-export function SkeletonCard({
-  lines = 2,
-  header = true,
-  style,
-}: SkeletonCardProps) {
+export function SkeletonCard({ lines = 2 }: SkeletonCardProps) {
   return (
-    <Card style={style}>
-      {header ? (
-        <>
-          <Skeleton width={120} height={14} />
-          <View style={{ height: spacing[3] }} />
-          <Skeleton width="70%" height={34} />
-        </>
-      ) : null}
+    <Card>
+      <Skeleton width={120} height={14} />
+      <View style={{ height: spacing[3] }} />
+      <Skeleton width="70%" height={34} />
       {Array.from({ length: lines }, (_, index) => (
         <View
           key={index}
           style={{
             // A primeira linha respira mais depois do valor; entre linhas o
             // passo é o de um parágrafo
-            marginTop:
-              index === 0 ? (header ? spacing[4] : 0) : spacing[2],
+            marginTop: index === 0 ? spacing[4] : spacing[2],
           }}
         >
           <Skeleton width={index % 2 === 0 ? "100%" : "60%"} height={12} />
@@ -231,13 +216,10 @@ export function SkeletonCard({
 const ROW_DISC_SIZE = 40;
 
 /** Linha de lista: disco à esquerda, título e legenda à direita. */
-export function SkeletonRow({ style }: { style?: ViewStyle }) {
+export function SkeletonRow() {
   return (
     <View
-      style={[
-        { flexDirection: "row", alignItems: "center", gap: spacing[3] },
-        style,
-      ]}
+      style={{ flexDirection: "row", alignItems: "center", gap: spacing[3] }}
     >
       <Skeleton
         width={ROW_DISC_SIZE}
@@ -249,78 +231,6 @@ export function SkeletonRow({ style }: { style?: ViewStyle }) {
         <View style={{ height: spacing[2] }} />
         <Skeleton width="30%" height={12} />
       </View>
-    </View>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Pontos de digitação — o assistente "pensando"
-// ---------------------------------------------------------------------------
-
-const TYPING_DOT_SIZE = 8;
-// Atraso entre um ponto e o seguinte: é o que transforma três pulsos iguais
-// numa onda que corre da esquerda para a direita
-const TYPING_STAGGER_MS = 160;
-const TYPING_DOTS = [0, 1, 2] as const;
-
-function TypingDot({ index }: { index: number }) {
-  const t = useTheme();
-  const reducedMotion = useReducedMotion();
-  const progress = useSharedValue(0);
-
-  useEffect(() => {
-    if (reducedMotion) return;
-    progress.value = withDelay(
-      index * TYPING_STAGGER_MS,
-      withRepeat(
-        withTiming(1, { duration: SWEEP_DURATION_MS, easing: Easing.linear }),
-        -1,
-        false,
-      ),
-    );
-    return () => cancelAnimation(progress);
-  }, [reducedMotion, index, progress]);
-
-  // Onda triangular: acende na primeira metade da volta, apaga na segunda
-  const waveStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(progress.value, [0, 0.5, 1], [0.3, 1, 0.3]),
-  }));
-
-  return (
-    <Animated.View
-      style={[
-        {
-          width: TYPING_DOT_SIZE,
-          height: TYPING_DOT_SIZE,
-          borderRadius: radius.full,
-          backgroundColor: t.accent.neon,
-        },
-        // Com movimento reduzido os três pontos param em opacidades crescentes:
-        // uma reticência desenhada, que ainda diz "está vindo" sem se mexer
-        reducedMotion ? { opacity: 0.3 + index * 0.3 } : waveStyle,
-      ]}
-    />
-  );
-}
-
-/**
- * Três pontos de 8 px que acendem em onda, no mesmo relógio da varredura do
- * skeleton. Substitui o `ActivityIndicator` na bolha "pensando" do assistente:
- * o spinner é a linguagem do sistema, os pontos são a da conversa.
- */
-export function TypingDots({ label = "Pensando" }: { label?: string }) {
-  return (
-    <View
-      // Um anúncio só para os três pontos: cada um deles separado seria
-      // "carregando, carregando, carregando" no leitor de tela
-      accessible
-      accessibilityRole="progressbar"
-      accessibilityLabel={label}
-      style={{ flexDirection: "row", alignItems: "center", gap: spacing[1] }}
-    >
-      {TYPING_DOTS.map((index) => (
-        <TypingDot key={index} index={index} />
-      ))}
     </View>
   );
 }

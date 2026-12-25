@@ -154,7 +154,6 @@ const PEDIDOS: [string, Store, () => Promise<unknown>][] = [
   ["wallet: remover", useWalletStore, () => useWalletStore.getState().removeTransaction("w1")],
   ["wish: lista", useWishStore, () => useWishStore.getState().fetch()],
   ["wish: renda", useWishStore, () => useWishStore.getState().fetchIncome()],
-  ["wish: comprometido", useWishStore, () => useWishStore.getState().fetchCommitted()],
   ["wish: padrão", useWishStore, () => useWishStore.getState().fetchIncomePattern()],
 ];
 

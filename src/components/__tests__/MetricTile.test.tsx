@@ -21,7 +21,7 @@ describe("Tile de métrica", () => {
   it("quem ouve recebe o valor por EXTENSO, não a abreviação", () => {
     // "R$ 1,2 mil" é atalho visual; para quem ouve, atalho é perda
     const { getByLabelText } = render(
-      <MetricTile label="Saldo" value={1240.5} compact />,
+      <MetricTile label="Saldo" value={1240.5} />,
     );
 
     expect(getByLabelText(/Saldo: R\$\s?1\.240,50/)).toBeTruthy();

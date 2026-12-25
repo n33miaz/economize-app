@@ -47,7 +47,7 @@ import {
   useFavoritesStore,
 } from "../store/favoritesStore";
 import { useEsconderBarra } from "../hooks/useEsconderBarra";
-import { ativoDaManchete, origemDaManchete } from "../utils/marketHeadline";
+import { ativoDaManchete } from "../utils/marketHeadline";
 import { AssetTab, useIndicatorStore } from "../store/indicatorStore";
 
 interface AssetListScreenProps {
@@ -56,8 +56,6 @@ interface AssetListScreenProps {
   /** Aba dona da lista: define onde vive o estado de ordenação/filtro. */
   tab: AssetTab;
   symbol?: string;
-  title?: string;
-  featuredItems?: Indicator[];
   /**
    * Liga a lista à ilha da barra de abas e ao segmentado do topo.
    *
@@ -83,7 +81,6 @@ export default function AssetListScreen({
   emptyMessage,
   tab,
   symbol,
-  featuredItems = [],
   esconderBarraAoRolar = false,
 }: AssetListScreenProps) {
   // O hook é chamado SEMPRE (regra dos hooks); o que a prop decide é se os
@@ -246,20 +243,20 @@ export default function AssetListScreen({
   /**
    * A MANCHETE (escolha 10 do dono em 16/09: "uma manchete, depois o resto").
    *
-   * <p>Ela sai da mesma fonte que a fita já usava — primeiro favorito, senão
-   * primeiro destaque —, e o ativo escolhido SAI da fita: repetir o mesmo card
+   * <p>Ela sai da mesma fonte que a fita já usava — o primeiro favorito —,
+   * e o ativo escolhido SAI da fita: repetir o mesmo card
    * logo abaixo dele, pequeno, era o que fazia a tela não ter manchete
    * nenhuma, só seis cards do mesmo tamanho.
    */
   const manchete = useMemo(
-    () => ativoDaManchete(favoriteItems, featuredItems),
-    [favoriteItems, featuredItems],
+    () => ativoDaManchete(favoriteItems),
+    [favoriteItems],
   );
-  const origemManchete = origemDaManchete(favoriteItems);
   const fita = useMemo(() => {
-    const fonte = favoriteItems.length > 0 ? favoriteItems : featuredItems;
-    return manchete ? fonte.filter((item) => item.id !== manchete.id) : fonte;
-  }, [favoriteItems, featuredItems, manchete]);
+    return manchete
+      ? favoriteItems.filter((item) => item.id !== manchete.id)
+      : favoriteItems;
+  }, [favoriteItems, manchete]);
 
   const renderHeader = useMemo(() => {
     if (searchText) return null;
@@ -268,16 +265,13 @@ export default function AssetListScreen({
       <View className="mt-2 mb-6">
         <MarketHeadline
           indicador={manchete}
-          origem={origemManchete}
           onPress={() => handleOpenModal(manchete)}
         />
       </View>
     ) : null;
 
-    // Mesma régua da Home ("Favoritados" substitui "Mercado agora"): com
-    // favoritos na aba, a faixa deles ocupa o lugar dos destaques; sem
-    // favoritos, nada de estado vazio — os destaques (quando houver) voltam
-    if (fita.length > 0 && favoriteItems.length > 0) {
+    // Sem favoritos, nada de estado vazio
+    if (fita.length > 0) {
       return (
         <>
           {cabecalhoDaManchete}
@@ -330,47 +324,12 @@ export default function AssetListScreen({
       );
     }
 
-    // Sem favoritos: a manchete é o primeiro destaque e a fita é o resto
-    if (fita.length > 0) {
-      return (
-        <>
-          {cabecalhoDaManchete}
-          <View className="mb-6">
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerClassName="px-4"
-            >
-              {fita.map((item) => (
-                <HighlightCard
-                  key={`highlight-${item.id}`}
-                  title={item.code || item.name}
-                  value={item.points || item.buy}
-                  variation={item.variation}
-                  type={item.type}
-                  Icon={
-                    item.code === "BTC" || item.id.includes("BTC")
-                      ? Bitcoin
-                      : TrendingUp
-                  }
-                  // Cartão morto era só vitrine — agora abre o mesmo sheet
-                  onPress={() => handleOpenModal(item)}
-                />
-              ))}
-            </ScrollView>
-          </View>
-        </>
-      );
-    }
-
     // Um ativo só na fonte: a manchete consumiu o único, e não há fita
     return cabecalhoDaManchete;
   }, [
     searchText,
     manchete,
-    origemManchete,
     fita,
-    favoriteItems,
     handleOpenModal,
     favEntering,
     favExiting,

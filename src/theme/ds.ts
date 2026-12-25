@@ -3,7 +3,6 @@ import { Platform } from "react-native";
 import { typography } from "./typography";
 
 export const spacing = {
-  0: 0,
   1: 4,
   2: 8,
   3: 12,
@@ -13,7 +12,6 @@ export const spacing = {
   8: 32,
   10: 40,
   12: 48,
-  16: 64,
   20: 80,
 } as const;
 
@@ -58,7 +56,6 @@ export const SHEET_TITLE = {
 // Raios um nível mais generosos que o padrão de mercado — parte da
 // identidade (geometria arredondada, moderna)
 export const radius = {
-  none: 0,
   sm: 4,
   md: 8,
   lg: 12,
@@ -69,17 +66,6 @@ export const radius = {
 } as const;
 
 export const shadow = {
-  none: {},
-  sm: Platform.select({
-    ios: {
-      shadowColor: "#000",
-      shadowOpacity: 0.04,
-      shadowRadius: 4,
-      shadowOffset: { width: 0, height: 1 },
-    },
-    android: { elevation: 1 },
-    default: {},
-  }),
   md: Platform.select({
     ios: {
       shadowColor: "#000",
@@ -117,8 +103,6 @@ export const motion = {
     slow: 450,
   },
   easing: {
-    standard: [0.2, 0.0, 0.0, 1.0] as const,
-    emphasized: [0.3, 0.0, 0.8, 0.15] as const,
     // desaceleração suave para entradas de card/lista — nunca linear
     soft: [0.22, 0.61, 0.36, 1.0] as const,
   },
@@ -168,13 +152,7 @@ export function touchHeight(visualHeight: number, min: number = TOUCH_MIN) {
 
 export const ds = {
   spacing,
-  sheetPadding: SHEET_PADDING,
-  sheetTitle: SHEET_TITLE,
   radius,
   shadow,
   typography,
-  motion,
-  touchMin: TOUCH_MIN,
-  touchArea,
-  touchHeight,
 } as const;

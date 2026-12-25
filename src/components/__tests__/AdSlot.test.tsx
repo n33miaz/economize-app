@@ -52,12 +52,9 @@ describe("AdSlot", () => {
    * aperto, era sobreposição. A legenda ganhou linha própria e a altura pagou
    * por ela.
    */
-  it("tem altura fixa por variante — o conteúdo debaixo não pula", () => {
+  it("tem altura fixa — o conteúdo debaixo não pula", () => {
     const banner = render(<AdSlot />);
     expect(StyleSheet.flatten(banner.getByRole("button").props.style).height).toBe(88);
-
-    const card = render(<AdSlot variant="card" />);
-    expect(StyleSheet.flatten(card.getByRole("button").props.style).height).toBe(144);
   });
 
   it("cada montagem mostra o próximo cartão; o que está na tela não troca", () => {

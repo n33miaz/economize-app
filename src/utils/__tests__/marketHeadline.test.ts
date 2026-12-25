@@ -8,7 +8,6 @@ import {
 import {
   ativoDaManchete,
   fraseDoDia,
-  origemDaManchete,
 } from "../marketHeadline";
 
 const ativo = (over: Partial<Indicator> = {}): Indicator =>
@@ -123,24 +122,17 @@ describe("ativoDaManchete", () => {
    * aberturas. O sinal que JÁ existe é mais forte que uma contagem — favoritar
    * é a pessoa dizendo com o dedo qual ativo importa.
    */
-  it("o primeiro favorito ganha da curadoria", () => {
+  it("é o primeiro favorito", () => {
     const favorito = ativo({ id: "fav", code: "BTC" });
-    const destaque = ativo({ id: "dest", code: "IBOV" });
+    const segundo = ativo({ id: "seg", code: "IBOV" });
 
-    expect(ativoDaManchete([favorito], [destaque])?.id).toBe("fav");
-    expect(origemDaManchete([favorito])).toBe("favorito");
+    expect(ativoDaManchete([favorito, segundo])?.id).toBe("fav");
   });
 
-  it("sem favorito, vale o primeiro destaque", () => {
-    const destaque = ativo({ id: "dest" });
-    expect(ativoDaManchete([], [destaque])?.id).toBe("dest");
-    expect(origemDaManchete([])).toBe("destaque");
-  });
-
-  it("sem nenhum dos dois, não há manchete", () => {
+  it("sem favorito, não há manchete", () => {
     // A tela começa direto pela grade, em vez de reservar espaço para um card
     // vazio
-    expect(ativoDaManchete([], [])).toBeNull();
+    expect(ativoDaManchete([])).toBeNull();
   });
 });
 

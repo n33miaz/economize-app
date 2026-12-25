@@ -1,5 +1,4 @@
 import {
-  describeCommitted,
   describeHourlyRate,
   describePace,
   describeWhatIf,
@@ -271,41 +270,5 @@ describe("describeSalaryTiming", () => {
 
   it("sem salário conhecido não inventa data", () => {
     expect(describeSalaryTiming(null, null)).toBeNull();
-  });
-});
-
-describe("describeCommitted", () => {
-  it("resume o fim do mês numa linha", () => {
-    const texto = describeCommitted({
-      salaryKnown: true,
-      expectedSalary: 4400,
-      committedAfterSalary: 2010,
-      free: 2390,
-    });
-    expect(texto).toContain("2.010,00");
-    expect(texto).toContain("2.390,00");
-  });
-
-  it("sem valor de salário fala só do comprometido", () => {
-    // "sobram X" exigiria saber quanto entra; sem isso não há resposta honesta
-    const texto = describeCommitted({
-      salaryKnown: true,
-      expectedSalary: null,
-      committedAfterSalary: 1800,
-      free: null,
-    });
-    expect(texto).toContain("1.800,00");
-    expect(texto).not.toContain("sobram");
-  });
-
-  it("sem salário cadastrado vira convite", () => {
-    expect(
-      describeCommitted({
-        salaryKnown: false,
-        expectedSalary: null,
-        committedAfterSalary: 0,
-        free: null,
-      }),
-    ).toContain("Cadastre seu salário");
   });
 });

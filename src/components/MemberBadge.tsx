@@ -10,8 +10,6 @@ interface MemberBadgeProps {
   name: string;
   /** Marca a linha do próprio chamador: "você", e não o nome dele. */
   isMe?: boolean;
-  /** Teto de largura do rótulo — a lista é mais apertada que a folha. */
-  maxLabelWidth?: number;
 }
 
 /**
@@ -24,7 +22,6 @@ export default function MemberBadge({
   memberId,
   name,
   isMe = false,
-  maxLabelWidth = 118,
 }: MemberBadgeProps) {
   const t = useTheme();
   const label = isMe ? "você" : name;
@@ -56,7 +53,7 @@ export default function MemberBadge({
           fontSize: 11,
           fontWeight: "600",
           marginLeft: spacing[1],
-          maxWidth: maxLabelWidth,
+          maxWidth: 118,
         }}
       >
         {label}

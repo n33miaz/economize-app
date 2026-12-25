@@ -1905,42 +1905,6 @@ export function getApiErrorStatus(error: unknown): number | null {
   return null;
 }
 
-/**
- * Propriedade `reason` do ProblemDetail. O EC-107 a acrescenta no 502 do
- * assistente para dizer POR QUE o provedor do usuário falhou — e é o que
- * separa esse 502 do 502 genérico de provedor de dados, que não a traz.
- *
- * Ler a chave em vez de casar o texto é regra: a redação do `detail` pode
- * mudar de uma versão para outra, o campo classificado não.
- */
-export function getApiErrorReason(error: unknown): string | null {
-  if (axios.isAxiosError(error)) {
-    const data = error.response?.data as { reason?: unknown } | undefined;
-    return typeof data?.reason === "string" && data.reason.length > 0
-      ? data.reason
-      : null;
-  }
-  return null;
-}
-
-/**
- * `Retry-After` em segundos, quando o servidor manda um 429 com o cabeçalho.
- * Desde o EC-114 o 429 sai com CORS, então no navegador o axios enxerga a
- * resposta em vez de achar que está offline — sem isso, este helper devolveria
- * null justamente onde ele mais serve.
- */
-export function getApiErrorRetryAfterSeconds(error: unknown): number | null {
-  if (!axios.isAxiosError(error)) return null;
-  const headers = error.response?.headers as
-    | Record<string, unknown>
-    | undefined;
-  // O axios normaliza para minúsculas, mas adaptadores diferentes já
-  // devolveram a forma canônica — conferir as duas custa uma linha
-  const raw = headers?.["retry-after"] ?? headers?.["Retry-After"];
-  const seconds = Number(raw);
-  return Number.isFinite(seconds) && seconds >= 0 ? Math.ceil(seconds) : null;
-}
-
 // Responde 202 sempre, exista a conta ou não — a neutralidade é contrato da
 // API e a tela não deve tentar distinguir os casos
 export const forgotPassword = async (email: string): Promise<void> => {
@@ -2934,13 +2898,11 @@ export const getFamilyAnalytics = async (
 export const getFamilyTransactions = async (params: {
   range: AnalysisRange;
   memberId?: string;
-  categoryId?: string;
 }): Promise<FamilyTransaction[]> => {
   const response = await api.get<FamilyTransaction[]>("/family/transactions", {
     params: {
       ...rangeParams(params.range),
       memberId: params.memberId,
-      categoryId: params.categoryId,
     },
   });
   return response.data;
@@ -3274,26 +3236,6 @@ export interface PlansResponse {
   /** Quando a pessoa pediu para sair; null = não pediu (EC-208). */
   cancelledAt: string | null;
 }
-
-export interface CancelPlanOutcome {
-  cancelledAt: string;
-  /** Até quando o acesso pago continua; null quando não havia prazo. */
-  activeUntil: string | null;
-  /** A frase pronta do servidor — a tela não recompõe a regra. */
-  message: string;
-}
-
-/**
- * Cancela a renovação do plano pago (EC-208).
- *
- * O acesso NÃO é cortado na hora: quem pagou até o dia 20 usa até o dia 20.
- * Idempotente — cancelar de novo devolve a mesma resposta, porque quem toca
- * duas vezes está inseguro e um erro na segunda confirma o medo.
- */
-export const cancelPlan = async (): Promise<CancelPlanOutcome> => {
-  const response = await api.post<CancelPlanOutcome>("/plans/cancel");
-  return response.data;
-};
 
 /** O assunto de um chamado (EC-209) — lista curta, para não virar triagem. */
 export type SupportSubject =
@@ -3633,11 +3575,6 @@ export interface ForeignQuote {
   stale: boolean;
 }
 
-export interface NewsTopic {
-  id: string;
-  label: string;
-}
-
 /** Manchete do radar: o mesmo artigo de hoje, com os tópicos que o trouxeram. */
 export interface TopicNewsArticle extends NewsArticle {
   topics: string[];
@@ -3740,11 +3677,6 @@ export const getForeignQuote = async (
     `/indicators/quote/${encodeURIComponent(symbol)}`,
     { params: { market } },
   );
-  return response.data;
-};
-
-export const getNewsTopics = async (): Promise<NewsTopic[]> => {
-  const response = await api.get<NewsTopic[]>("/news/topics");
   return response.data;
 };
 
@@ -3893,17 +3825,6 @@ export interface ReconcileCandidate {
   accountId: string | null;
 }
 
-export interface ShoppingSummary {
-  openTrips: number;
-  lastTrip: {
-    clientId: string;
-    storeName: string;
-    total: number;
-    closedAt: string | null;
-  } | null;
-  monthTotal: number;
-}
-
 /**
  * As compras do usuário e as da casa dele, com itens, mais recente primeiro.
  * Aceita a lista crua ou embrulhada em `{ trips }`: os dois lados foram
@@ -3976,10 +3897,5 @@ export const getShoppingPriceHistory = async (params: {
     "/shopping/price-history",
     { params },
   );
-  return response.data;
-};
-
-export const getShoppingSummary = async (): Promise<ShoppingSummary> => {
-  const response = await api.get<ShoppingSummary>("/shopping/summary");
   return response.data;
 };

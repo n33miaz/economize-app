@@ -13,8 +13,6 @@ import {
 
 interface Props {
   summary: ProvenanceSummary;
-  /** Quantas fontes cabem antes de virar "e mais N". */
-  limit?: number;
 }
 
 /**
@@ -36,10 +34,10 @@ interface Props {
  * contagens não fecharem com o total — que é exatamente o tipo de coisa que
  * este card existe para não fazer.
  */
-export default function ProvenanceBack({ summary, limit = 4 }: Props) {
+export default function ProvenanceBack({ summary }: Props) {
   const t = useTheme();
 
-  const mostradas = summary.lines.slice(0, limit);
+  const mostradas = summary.lines.slice(0, 4);
   const restantes = summary.lines.length - mostradas.length;
 
   return (

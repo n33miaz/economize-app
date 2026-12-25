@@ -28,21 +28,6 @@ export type BankKey =
   | "sicoob"
   | "sicredi";
 
-export const BANK_KEYS: BankKey[] = [
-  "bb",
-  "bradesco",
-  "btg",
-  "c6",
-  "caixa",
-  "inter",
-  "itau",
-  "mercadopago",
-  "nubank",
-  "santander",
-  "sicoob",
-  "sicredi",
-];
-
 // `require` estático, um por logo: o Metro só embala no bundle o que resolve
 // em tempo de build, e um caminho montado em runtime ficaria de fora
 export const BANK_LOGOS: Record<BankKey, ImageSourcePropType> = {

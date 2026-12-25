@@ -80,7 +80,6 @@ interface FamilyState {
   fetchTransactions: (params: {
     range: AnalysisRange;
     memberId?: string;
-    categoryId?: string;
   }) => Promise<void>;
 
   reset: () => void;
@@ -391,7 +390,7 @@ export const useFamilyStore = create<FamilyState>((set, get) => ({
   },
 
   fetchTransactions: async (params) => {
-    const key = `${rangeKey(params.range)}|${params.memberId ?? ""}|${params.categoryId ?? ""}`;
+    const key = `${rangeKey(params.range)}|${params.memberId ?? ""}`;
     if (get().isTransactionsLoading && transactionsInFlight === key) return;
     const requestId = ++transactionsRequestId;
     transactionsInFlight = key;

@@ -41,7 +41,6 @@ interface AiSettingsState {
     apiKey?: string;
   }) => Promise<AiKeyTestResult | null>;
   clearTestResult: () => void;
-  clearError: () => void;
   reset: () => void;
 }
 
@@ -72,7 +71,7 @@ function describeFailure(error: unknown, fallback: string): string {
   return fallback;
 }
 
-export const useAiSettingsStore = create<AiSettingsState>((set, get) => ({
+export const useAiSettingsStore = create<AiSettingsState>((set) => ({
   ...emptyState(),
 
   load: async () => {
@@ -184,7 +183,6 @@ export const useAiSettingsStore = create<AiSettingsState>((set, get) => ({
   },
 
   clearTestResult: () => set({ testResult: null }),
-  clearError: () => set({ error: null }),
   reset: () => set(emptyState()),
 }));
 

@@ -146,7 +146,6 @@ interface PreferencesState {
 
   setTheme: (theme: ThemeMode) => void;
   setLastPurchaseAdvice: (advice: LastPurchaseAdvice) => void;
-  toggleBiometric: () => void;
   setBiometric: (enabled: boolean) => void;
   setRelockPolicy: (policy: RelockPolicy) => void;
   setRelockAfterMinutes: (minutes: number) => void;
@@ -156,7 +155,6 @@ interface PreferencesState {
   toggleHideBalance: () => void;
   setLanguage: (language: Language) => void;
   toggleNotifications: () => void;
-  setLastSeenVersion: (version: string) => void;
   setNewsRegion: (region: NewsRegion) => void;
   setNewsCategory: (category: NewsCategory) => void;
   setViewDepth: (depth: ViewDepth) => void;
@@ -218,8 +216,6 @@ export const usePreferencesStore = create(
             ? state.dismissedHints
             : [...state.dismissedHints, id],
         })),
-      toggleBiometric: () =>
-        set((state) => ({ biometricLogin: !state.biometricLogin })),
       setBiometric: (enabled) => set({ biometricLogin: enabled }),
       setRelockPolicy: (relockPolicy) => set({ relockPolicy }),
       // Grampeia na lista oferecida: um valor fora dela viria de estado
@@ -240,7 +236,6 @@ export const usePreferencesStore = create(
       setLanguage: (language) => set({ language }),
       toggleNotifications: () =>
         set((state) => ({ notificationsEnabled: !state.notificationsEnabled })),
-      setLastSeenVersion: (lastSeenVersion) => set({ lastSeenVersion }),
       setNewsRegion: (newsRegion) => set({ newsRegion }),
       setNewsCategory: (newsCategory) => set({ newsCategory }),
       setViewDepth: (viewDepth) => set({ viewDepth }),

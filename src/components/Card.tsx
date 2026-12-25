@@ -1,10 +1,8 @@
 import React from "react";
 import { View, ViewStyle } from "react-native";
-import Animated from "react-native-reanimated";
 
 import { useTheme } from "../theme/ThemeProvider";
 import { radius, spacing } from "../theme/ds";
-import { useMotionPresets } from "../theme/motionPresets";
 
 interface Props {
   children: React.ReactNode;
@@ -15,8 +13,6 @@ interface Props {
   variant?: "raised" | "flat";
   /** Respiro interno. `tight` para grade de dois por dois. */
   padding?: "normal" | "tight" | "none";
-  /** Entrada animada. Desligue em lista longa: o stagger é da lista. */
-  animate?: boolean;
   style?: ViewStyle | ViewStyle[];
 }
 
@@ -39,11 +35,9 @@ export default function Card({
   children,
   variant = "raised",
   padding = "normal",
-  animate = false,
   style,
 }: Props) {
   const t = useTheme();
-  const { cardEntering } = useMotionPresets();
 
   const respiro =
     padding === "none" ? 0 : padding === "tight" ? spacing[4] : spacing[5];
@@ -57,12 +51,5 @@ export default function Card({
     padding: respiro,
   };
 
-  if (!animate) {
-    return <View style={[base, style as ViewStyle]}>{children}</View>;
-  }
-  return (
-    <Animated.View entering={cardEntering} style={[base, style as ViewStyle]}>
-      {children}
-    </Animated.View>
-  );
+  return <View style={[base, style as ViewStyle]}>{children}</View>;
 }

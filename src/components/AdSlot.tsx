@@ -50,12 +50,6 @@ const LEGENDA_RESPIRO = 6;
 
 const BANNER_HEIGHT_PHONE = 88;
 const BANNER_HEIGHT_DESKTOP = 104;
-const CARD_HEIGHT = 144;
-
-// Respiro lateral quando o slot é filho direto de uma lista sem gutter.
-// Igual ao `padding: spacing[5]` que as telas com gutter próprio já usam,
-// para o anúncio alinhar com os cards vizinhos e não com a borda da tela
-export const AD_SLOT_INSET = spacing[5];
 
 const ICONS: Record<string, LucideIcon> = {
   plus: Sparkles,
@@ -65,16 +59,6 @@ const ICONS: Record<string, LucideIcon> = {
 };
 
 interface AdSlotProps {
-  /** `banner` é a faixa entre blocos; `card` é o bloco inteiro numa lista. */
-  variant?: "banner" | "card";
-  /**
-   * Respiro lateral por conta do slot. É OPT-IN de propósito: nas telas cujo
-   * contêiner já tem `padding: spacing[5]` o respiro viria em dobro e o
-   * anúncio ficaria mais estreito que os cards ao lado. Liga-se onde o slot
-   * é filho direto de uma lista sem gutter — o caso que deixava o banner
-   * colado nas duas bordas do telefone.
-   */
-  inset?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -91,11 +75,7 @@ interface AdSlotProps {
  * <p>O que aparece dentro vem de `utils/ads` — hoje só a casa. O ponto de
  * troca para uma rede de terceiros é lá, não aqui.
  */
-export default function AdSlot({
-  variant = "banner",
-  inset = false,
-  style,
-}: AdSlotProps) {
+export default function AdSlot({ style }: AdSlotProps) {
   const t = useTheme();
   const navigation = useNavigation();
   const { isDesktop } = useBreakpoint();
@@ -106,16 +86,11 @@ export default function AdSlot({
 
   if (!adsEnabled || getAdProvider() === "none") return null;
 
-  const isCard = variant === "card";
-  const height = isCard
-    ? CARD_HEIGHT
-    : isDesktop
-      ? BANNER_HEIGHT_DESKTOP
-      : BANNER_HEIGHT_PHONE;
+  const height = isDesktop ? BANNER_HEIGHT_DESKTOP : BANNER_HEIGHT_PHONE;
   const Icon = ICONS[ad.id] ?? Sparkles;
 
   return (
-    <View style={[inset ? { marginHorizontal: AD_SLOT_INSET } : null, style]}>
+    <View style={style}>
       {/* A legenda é obrigatória e é o que separa anúncio de conteúdo. Fica
           FORA da moldura, em linha própria: dentro da caixa ela ainda podia
           ser lida como parte do que o anúncio diz.
@@ -173,7 +148,7 @@ export default function AdSlot({
             overflow: "hidden",
             paddingHorizontal: spacing[4],
             paddingTop: spacing[2],
-            paddingBottom: isCard ? spacing[4] : spacing[3],
+            paddingBottom: spacing[3],
             opacity: pressed ? 0.85 : 1,
           },
         ]}
@@ -181,8 +156,8 @@ export default function AdSlot({
         <View style={{ flex: 1, flexDirection: "row", alignItems: "center" }}>
           <View
             style={{
-              width: isCard ? 44 : 36,
-              height: isCard ? 44 : 36,
+              width: 36,
+              height: 36,
               borderRadius: radius.full,
               backgroundColor: t.accent.neonMuted,
               alignItems: "center",
@@ -190,7 +165,7 @@ export default function AdSlot({
               marginRight: spacing[3],
             }}
           >
-            <Icon size={isCard ? 22 : 18} color={t.accent.neon} />
+            <Icon size={18} color={t.accent.neon} />
           </View>
 
           {/* `minWidth: 0` é o que permite à coluna ENCOLHER na web: sem ele o
@@ -201,19 +176,19 @@ export default function AdSlot({
               numberOfLines={1}
               style={{
                 color: t.text.primary,
-                fontSize: isCard ? 15 : 13,
-                lineHeight: isCard ? 20 : 16,
+                fontSize: 13,
+                lineHeight: 16,
                 fontWeight: "700",
               }}
             >
               {ad.title}
             </Text>
             <Text
-              numberOfLines={isCard ? 3 : 2}
+              numberOfLines={2}
               style={{
                 color: t.text.secondary,
-                fontSize: isCard ? 13 : 11,
-                lineHeight: isCard ? 18 : 15,
+                fontSize: 11,
+                lineHeight: 15,
                 marginTop: 2,
               }}
             >

@@ -9,12 +9,6 @@ const LARGURA = 24;
 
 interface Props {
   children: React.ReactNode;
-  /**
-   * Cor de onde o desvanecimento nasce. Padrão: o fundo da página. Passe
-   * outra quando a fileira estiver sobre um card (`surface`) — um degradê que
-   * termina na cor errada desenha uma barra visível em vez de desaparecer.
-   */
-  cor?: string;
   style?: ViewStyle;
 }
 
@@ -34,9 +28,9 @@ interface Props {
  * POR CIMA da fileira, e sem isso o primeiro e o último chip perderiam 24 px
  * de área de toque para um enfeite.
  */
-export default function EdgeFade({ children, cor, style }: Props) {
+export default function EdgeFade({ children, style }: Props) {
   const t = useTheme();
-  const solida = cor ?? t.background.base;
+  const solida = t.background.base;
   // O mesmo tom com alfa zero. A palavra "transparent" interpola a partir de
   // rgba(0,0,0,0) e escurece a emenda no iOS — o mesmo cuidado que o
   // `Skeleton` documenta para a faixa dourada

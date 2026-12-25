@@ -10,7 +10,6 @@ import {
 } from "../TabGlyphs";
 
 const OURO = "#F2C14E";
-const FUNDO = "#123456";
 
 type No = {
   type?: string;
@@ -92,32 +91,5 @@ describe.each(GLIFOS)("glifo %s", (_nome, Glyph) => {
     expect((Glyph as unknown as { $$typeof: symbol }).$$typeof).toBe(
       Symbol.for("react.memo"),
     );
-  });
-});
-
-describe("recortes da variante cheia", () => {
-  it("carteira e casa ficam vazadas por padrão e só pintam o recorte com accent", () => {
-    // Vazado é o que funciona em qualquer superfície (barra, pílula do
-    // trilho); `accent` existe para quando o fundo NÃO deve aparecer
-    for (const Glyph of [WalletGlyph, HomeGlyph]) {
-      const vazado = render(
-        <Glyph size={24} color={OURO} filled />,
-      ).toJSON() as No;
-      expect(pintadasCom(vazado, FUNDO)).toHaveLength(0);
-
-      const pintado = render(
-        <Glyph size={24} color={OURO} filled accent={FUNDO} />,
-      ).toJSON() as No;
-      expect(pintadasCom(pintado, FUNDO)).toHaveLength(1);
-    }
-  });
-
-  it("as velas não têm recorte: accent não pinta nada", () => {
-    // Corpos enchem, pavios e eixo continuam traço — nada se perde no cheio
-    const arvore = render(
-      <MarketGlyph size={24} color={OURO} filled accent={FUNDO} />,
-    ).toJSON() as No;
-    expect(pintadasCom(arvore, FUNDO)).toHaveLength(0);
-    expect(pintadasCom(arvore, OURO)).toHaveLength(2);
   });
 });

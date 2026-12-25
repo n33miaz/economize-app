@@ -12,7 +12,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { useTheme } from "../theme/ThemeProvider";
-import PotIcon, { PotTone } from "./PotIcon";
+import PotIcon from "./PotIcon";
 
 /**
  * Abertura do app (EC-148).
@@ -38,8 +38,6 @@ const DESLOCAMENTO = 128;
 interface BrandOpeningProps {
   /** Enquanto falso, o pote fica pulsando: os dados ainda estão vindo. */
   ready: boolean;
-  level?: number;
-  tone?: PotTone;
   size?: number;
   /** Chamado quando o pote chega ao lugar — a tela revela o resto. */
   onSettled?: () => void;
@@ -47,8 +45,6 @@ interface BrandOpeningProps {
 
 export default function BrandOpening({
   ready,
-  level = 0.6,
-  tone = "brand",
   size = 96,
   onSettled,
 }: BrandOpeningProps) {
@@ -145,18 +141,13 @@ export default function BrandOpening({
             width: moedaTamanho,
             height: moedaTamanho,
             borderRadius: moedaTamanho / 2,
-            backgroundColor:
-              tone === "danger"
-                ? t.semantic.danger
-                : tone === "success"
-                  ? t.semantic.success
-                  : t.accent.neon,
+            backgroundColor: t.accent.neon,
           },
           moedaStyle,
         ]}
       />
       <Animated.View style={potStyle}>
-        <PotIcon size={size} level={level} tone={tone} animate />
+        <PotIcon size={size} animate />
       </Animated.View>
     </View>
   );

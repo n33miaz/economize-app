@@ -43,12 +43,7 @@ export function columnsForWidth(contentWidth: number): 1 | 2 {
 }
 
 export interface Breakpoint {
-  width: number;
-  height: number;
-  /** Largura útil do miolo — já sem o trilho lateral. */
-  contentWidth: number;
   isPhone: boolean;
-  isTablet: boolean;
   isDesktop: boolean;
   /** A partir daqui a navegação vai para a lateral, não para o rodapé. */
   isWide: boolean;
@@ -57,21 +52,15 @@ export interface Breakpoint {
 }
 
 export function useBreakpoint(): Breakpoint {
-  const { width, height } = useWindowDimensions();
+  const { width } = useWindowDimensions();
 
   const isDesktop = width >= BREAKPOINTS.desktop;
-  const isTablet = width >= BREAKPOINTS.tablet && !isDesktop;
-  const contentWidth = contentWidthFor(width);
 
   return {
-    width,
-    height,
-    contentWidth,
     isPhone: width < BREAKPOINTS.tablet,
-    isTablet,
     isDesktop,
     isWide: shouldUseSideRail(width),
-    columns: columnsForWidth(contentWidth),
+    columns: columnsForWidth(contentWidthFor(width)),
   };
 }
 

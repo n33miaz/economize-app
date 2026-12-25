@@ -28,13 +28,6 @@ export interface TabGlyphProps {
   color: string;
   /** Silhueta cheia com os recortes internos vazados; padrão é o contorno. */
   filled?: boolean;
-  /**
-   * Pinta os recortes da variante cheia com uma cor, em vez de deixá-los
-   * vazados. Só faz sentido quando o glifo está sobre um fundo que não deve
-   * aparecer no recorte (uma imagem, um gradiente); na barra e no trilho os
-   * recortes ficam vazados de propósito.
-   */
-  accent?: string;
 }
 
 export type TabGlyph = React.ComponentType<TabGlyphProps>;
@@ -71,8 +64,6 @@ export const GEOMETRY = {
     // direita (raio 3.375 = 2.5 do contorno + meio traço)
     silhouette:
       "M3 18V5.75A2.25 2.25 0 0 1 5.25 3.5h10.5A1.75 1.75 0 0 1 17.5 5.25V7h1A2.5 2.5 0 0 1 21 9.5v.875H17a3.375 3.375 0 0 0 0 6.75h4V18a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18Z",
-    // Interior visual do bolso — só para o `accent`
-    cutout: "M22 11.25h-5a2.5 2.5 0 0 0 0 5h5Z",
   },
   home: {
     // Paredes 3→21, beiral em y≈9.4, cumeeira em y≈2.3; beirais e cumeeira
@@ -86,7 +77,6 @@ export const GEOMETRY = {
     // raio 2.125 — tudo meio traço além da porta do contorno)
     silhouette:
       "M3 10.3a1.9 1.9 0 0 1 .67-1.45l7.1-6.1a1.9 1.9 0 0 1 2.46 0l7.1 6.1A1.9 1.9 0 0 1 21 10.3v8.45A2.25 2.25 0 0 1 18.75 21h-3.625v-6.5A2.125 2.125 0 0 0 13 12.375h-2A2.125 2.125 0 0 0 8.875 14.5V21H5.25A2.25 2.25 0 0 1 3 18.75Z",
-    cutout: "M9.75 22v-7.5a1.25 1.25 0 0 1 1.25-1.25h2a1.25 1.25 0 0 1 1.25 1.25V22Z",
   },
   market: {
     // Eixo em L: desce por x=3 e corre pela base até x=21, canto 2.25
@@ -105,17 +95,13 @@ export const WalletGlyph = React.memo(function WalletGlyph({
   size,
   color,
   filled = false,
-  accent,
 }: TabGlyphProps) {
   const g = GEOMETRY.wallet;
   const stroke = strokeProps(color);
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       {filled ? (
-        <>
-          <Path d={g.silhouette} fill={color} {...stroke} />
-          {accent ? <Path d={g.cutout} fill={accent} /> : null}
-        </>
+        <Path d={g.silhouette} fill={color} {...stroke} />
       ) : (
         <>
           <Path d={g.flap} fill="none" {...stroke} />
@@ -135,17 +121,13 @@ export const HomeGlyph = React.memo(function HomeGlyph({
   size,
   color,
   filled = false,
-  accent,
 }: TabGlyphProps) {
   const g = GEOMETRY.home;
   const stroke = strokeProps(color);
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       {filled ? (
-        <>
-          <Path d={g.silhouette} fill={color} {...stroke} />
-          {accent ? <Path d={g.cutout} fill={accent} /> : null}
-        </>
+        <Path d={g.silhouette} fill={color} {...stroke} />
       ) : (
         <>
           <Path d={g.house} fill="none" {...stroke} />
@@ -158,8 +140,7 @@ export const HomeGlyph = React.memo(function HomeGlyph({
 
 /**
  * Velas — Mercado. Não tem recorte: os corpos enchem e os pavios e o eixo
- * continuam sendo traço, então nada se perde no cheio. O `accent` é aceito
- * pela uniformidade da API e não pinta nada aqui.
+ * continuam sendo traço, então nada se perde no cheio.
  */
 export const MarketGlyph = React.memo(function MarketGlyph({
   size,

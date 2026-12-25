@@ -51,7 +51,6 @@ interface IndicatorState {
   searchIndicators: (query: string) => Promise<Indicator[]>;
   getCurrencies: () => Indicator[];
   getIndexes: () => Indicator[];
-  getGlobalCurrencies: (targetCodes: string[]) => Indicator[];
   lastFetched: number | null;
 }
 
@@ -211,12 +210,6 @@ export const useIndicatorStore = create<IndicatorState>()(
       },
       getIndexes: () => {
         return dedupeByCode(get().indicators.filter(isIndexData));
-      },
-
-      getGlobalCurrencies: (targetCodes: string[]) => {
-        return get()
-          .indicators.filter(isCurrencyData)
-          .filter((item) => targetCodes.includes(item.code));
       },
     }),
     {

@@ -283,25 +283,3 @@ export function describeSalaryTiming(
   if (daysUntilSalary === 1) return `Cai amanhã (${quando})`;
   return `Cai em ${daysUntilSalary} dias (${quando})`;
 }
-
-/**
- * A frase-resumo do salário que ainda não chegou.
- *
- * <p>É a pergunta do fim do mês inteira em uma linha: do que vem, quanto já
- * está prometido e quanto sobra de verdade.
- */
-export function describeCommitted(overview: {
-  salaryKnown: boolean;
-  expectedSalary: number | null;
-  committedAfterSalary: number;
-  free: number | null;
-}): string {
-  if (!overview.salaryKnown) {
-    return "Cadastre seu salário para ver quanto dele já tem dono";
-  }
-  const comprometido = formatBRL(overview.committedAfterSalary);
-  if (overview.free == null) {
-    return `${comprometido} já têm dono`;
-  }
-  return `${comprometido} já têm dono · sobram ${formatBRL(overview.free)}`;
-}

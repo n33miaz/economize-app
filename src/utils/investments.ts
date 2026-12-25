@@ -276,11 +276,6 @@ export function profitOf(
   };
 }
 
-/** `formatBRL` que respeita o nulo: a tela decide o que dizer no lugar. */
-export function formatBRLOrNull(value: number | null | undefined): string | null {
-  return isFinite_(value) ? formatBRL(value) : null;
-}
-
 /**
  * "+R$ 120,00 (+2,30%)" — valor e percentual com o mesmo sinal. A moeda é a
  * da posição: resultado em dólar com "R$" na frente seria outro número.

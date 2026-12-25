@@ -5,11 +5,6 @@ export interface CategoryNode extends Category {
   children: Category[];
 }
 
-interface TreeOptions {
-  /** Inclui arquivadas (a tela de Categorias mostra; o picker não). */
-  includeArchived?: boolean;
-}
-
 const byName = (a: Category, b: Category) =>
   a.name.localeCompare(b.name, "pt-BR");
 
@@ -17,11 +12,8 @@ const byName = (a: Category, b: Category) =>
  * Monta a árvore de dois níveis. Subcategoria cujo pai não veio na lista vira
  * raiz em vez de sumir — perder categoria da tela é pior que mostrá-la solta.
  */
-export function buildCategoryTree(
-  items: Category[],
-  { includeArchived = false }: TreeOptions = {},
-): CategoryNode[] {
-  const visible = includeArchived ? items : items.filter((c) => !c.archived);
+export function buildCategoryTree(items: Category[]): CategoryNode[] {
+  const visible = items.filter((c) => !c.archived);
   const roots = new Map<string, CategoryNode>();
 
   for (const category of visible) {

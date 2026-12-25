@@ -9,7 +9,6 @@ import api, {
   getInvestmentSummary,
   getMacroIndicators,
   getNewsByTopics,
-  getNewsTopics,
   getTreasuryBonds,
   removeInvestmentInterest,
   syncInvestments,
@@ -104,9 +103,6 @@ describe("contrato das rotas de investimentos", () => {
   });
 
   it("notícias: tópicos separados por vírgula, com limite", async () => {
-    await getNewsTopics();
-    expect(getSpy).toHaveBeenCalledWith("/news/topics");
-
     await getNewsByTopics(["selic-cdi", "tesouro"], 5);
     expect(getSpy).toHaveBeenLastCalledWith("/news/top-headlines", {
       params: { topics: "selic-cdi,tesouro", limit: 5 },

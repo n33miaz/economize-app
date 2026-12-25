@@ -117,24 +117,3 @@ export const lightTheme = {
 } as const;
 
 export type AppTheme = typeof darkTheme;
-
-export const colors = {
-  primary: darkTheme.accent.neon,
-  primaryDark: darkTheme.background.base,
-  secondary: darkTheme.semantic.warning,
-  success: darkTheme.semantic.success,
-  danger: darkTheme.semantic.danger,
-  warning: darkTheme.semantic.warning,
-  background: {
-    DEFAULT: darkTheme.background.base,
-    light: darkTheme.background.surface,
-  },
-  cardBackground: darkTheme.background.surface,
-  textPrimary: darkTheme.text.primary,
-  textSecondary: darkTheme.text.secondary,
-  textLight: darkTheme.text.inverse,
-  inactive: darkTheme.text.tertiary,
-  border: darkTheme.border.default,
-  shadow: darkTheme.accent.neon,
-  overlay: darkTheme.background.overlay,
-};
