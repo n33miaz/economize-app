@@ -16,7 +16,6 @@ import { acompanharSessao } from "./sessionReset";
  * sessão, com `force` para quem acabou de importar.
  */
 interface ImportSourcesState {
-  sources: ImportSource[];
   byId: Map<string, ImportSource>;
   isLoading: boolean;
   /** Separa "ainda não perguntei" de "perguntei e não há arquivo nenhum". */
@@ -27,7 +26,6 @@ interface ImportSourcesState {
 }
 
 const emptyState = () => ({
-  sources: [] as ImportSource[],
   byId: new Map<string, ImportSource>(),
   isLoading: false,
   hasLoadedOnce: false,
@@ -54,7 +52,6 @@ export const useImportSourcesStore = create<ImportSourcesState>((set, get) => ({
     try {
       const data = await getImportSources();
       set({
-        sources: data,
         byId: new Map(data.map((fonte) => [fonte.id, fonte])),
         isLoading: false,
         hasLoadedOnce: true,

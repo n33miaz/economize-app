@@ -39,9 +39,6 @@ interface PotIconProps {
   /** 0 a 1. Fora da faixa é grampeado — chamador não precisa se preocupar. */
   level?: number;
   tone?: PotTone;
-  /** Moeda pairando sobre a boca; a abertura do app anima a queda dela. */
-  coinY?: number;
-  coinOpacity?: number;
   /**
    * Enche moeda por moeda até o nível, em vez de nascer cheio (EC-223).
    *
@@ -64,8 +61,6 @@ export default function PotIcon({
   size = 64,
   level = 0.6,
   tone = "brand",
-  coinY,
-  coinOpacity = 0,
   animate = false,
 }: PotIconProps) {
   const t = useTheme();
@@ -165,10 +160,6 @@ export default function PotIcon({
           <Path d={`${VIDRO}Z`} />
         </ClipPath>
       </Defs>
-
-      {coinY !== undefined && coinOpacity > 0 ? (
-        <G opacity={coinOpacity}>{moeda(32, coinY, 4, "queda")}</G>
-      ) : null}
 
       {/* Vidro sombreado de leve: é o que faz o vazio ler como pote vazio, e
           não como contorno solto */}

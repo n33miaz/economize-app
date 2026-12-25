@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { Text, TouchableOpacity, View } from "react-native";
+import { Text, View } from "react-native";
 
 import { useTheme } from "../theme/ThemeProvider";
 import { radius, spacing } from "../theme/ds";
@@ -17,8 +17,6 @@ interface Props {
   month: string;
   /** Totais por dia, como o servidor os manda (`GET /analytics/daily`). */
   days: DailyTotal[];
-  /** Abrir o dia: leva ao extrato daquela data. */
-  onSelectDay?: (date: string) => void;
 }
 
 /**
@@ -37,9 +35,9 @@ interface Props {
  *
  * <p><b>Entrada tem marca própria e discreta.</b> Um ponto, não um número: o
  * mês tem poucas entradas e elas competiriam com o que a grade existe para
- * mostrar. Quem quiser o valor toca no dia.
+ * mostrar.
  */
-export default function SpendingCalendar({ month, days, onSelectDay }: Props) {
+export default function SpendingCalendar({ month, days }: Props) {
   const t = useTheme();
   const grade = useMemo(
     () => buildSpendingCalendar(month, days),
@@ -84,11 +82,6 @@ export default function SpendingCalendar({ month, days, onSelectDay }: Props) {
               key={dia.date}
               dia={dia}
               cor={pintar(dia)}
-              onPress={
-                dia.inMonth && dia.count > 0 && onSelectDay
-                  ? () => onSelectDay(dia.date)
-                  : undefined
-              }
             />
           ))}
         </View>
@@ -126,11 +119,9 @@ export default function SpendingCalendar({ month, days, onSelectDay }: Props) {
 function DayCell({
   dia,
   cor,
-  onPress,
 }: {
   dia: CalendarDay;
   cor: string;
-  onPress?: () => void;
 }) {
   const t = useTheme();
 
@@ -144,14 +135,9 @@ function DayCell({
       (dia.spent > 0 ? `, saída de ${formatBRLCompact(dia.spent)}` : "") +
       (dia.earned > 0 ? `, entrada de ${formatBRLCompact(dia.earned)}` : "");
 
-  const Wrapper = onPress ? TouchableOpacity : View;
-
   return (
-    <Wrapper
-      onPress={onPress}
-      accessibilityRole={onPress ? "button" : undefined}
+    <View
       accessibilityLabel={falado}
-      activeOpacity={0.7}
       style={{
         flex: 1,
         aspectRatio: 1,
@@ -192,6 +178,6 @@ function DayCell({
           }}
         />
       ) : null}
-    </Wrapper>
+    </View>
   );
 }

@@ -64,13 +64,6 @@ interface AnalyticsState {
   homeDataAt: string | null;
   isHomeLoading: boolean;
   /**
-   * Se a consolidação da Home já respondeu NESTA sessão. Não persiste, de
-   * propósito: depois de reidratar, `homeData` está cheio mas isto fica falso
-   * — é o que separa "o número de agora" do "o número da última visita" para
-   * quem precisa saber a diferença sem comparar datas.
-   */
-  hasHomeLoadedOnce: boolean;
-  /**
    * Por que a última busca da Home falhou; null quando deu certo. Sem isto a
    * falha sumia em silêncio, e quem entrou de novo (instantâneo limpo) com a
    * API fora caía no "Tudo começa com um extrato" — um convite para importar
@@ -128,7 +121,6 @@ const createAnalyticsState: StateCreator<AnalyticsState> = (set, get) => ({
   homeData: null,
   homeDataAt: null,
   isHomeLoading: false,
-  hasHomeLoadedOnce: false,
   homeError: null,
 
   /**
@@ -151,7 +143,6 @@ const createAnalyticsState: StateCreator<AnalyticsState> = (set, get) => ({
       homeData: null,
       homeDataAt: null,
       isHomeLoading: false,
-      hasHomeLoadedOnce: false,
       homeError: null,
     });
   },
@@ -266,7 +257,6 @@ const createAnalyticsState: StateCreator<AnalyticsState> = (set, get) => ({
         homeData: data,
         homeDataAt: new Date().toISOString(),
         isHomeLoading: false,
-        hasHomeLoadedOnce: true,
         homeError: null,
       });
     } catch (e) {
@@ -293,9 +283,7 @@ export const useAnalyticsStore = create<AnalyticsState>()(
     name: ANALYTICS_SNAPSHOT_KEY,
     storage: createJSONStorage(() => AsyncStorage),
     // Só o mês da Home persiste. A Análise navega pelo histórico e o recorte
-    // escolhido lá é da sessão; `isHomeLoading` e os erros também. E
-    // `hasHomeLoadedOnce` fica de fora DE PROPÓSITO (ver a interface): é ele
-    // que faz a Home buscar de novo depois de reidratar
+    // escolhido lá é da sessão; `isHomeLoading` e os erros também.
     partialize: (state): AnalyticsSnapshot => ({
       homeData: state.homeData,
       homeDataAt: state.homeDataAt,

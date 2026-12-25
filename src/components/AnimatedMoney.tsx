@@ -12,7 +12,6 @@ interface Props {
   /** Rótulo falado; sem ele, o valor por extenso. */
   accessibilityLabel?: string;
   style?: TextStyle | TextStyle[];
-  numberOfLines?: number;
 }
 
 /**
@@ -37,7 +36,6 @@ export default function AnimatedMoney({
   compact = false,
   accessibilityLabel,
   style,
-  numberOfLines = 1,
 }: Props) {
   const reducedMotion = useReducedMotion();
   const [mostrado, setMostrado] = useState(value);
@@ -79,7 +77,7 @@ export default function AnimatedMoney({
 
   return (
     <Text
-      numberOfLines={numberOfLines}
+      numberOfLines={1}
       // Quem ouve recebe o valor FINAL, sempre: ler a contagem em voz alta
       // seria uma sequência de números sem sentido
       accessibilityLabel={accessibilityLabel ?? formatBRL(value)}

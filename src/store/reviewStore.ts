@@ -69,7 +69,6 @@ interface ReviewState {
   confirmAll: () => Promise<number>;
   /** Aplica a versão que o servidor devolveu (ex.: rename) na fila carregada. */
   applyTransaction: (updated: BankTransaction) => void;
-  pendingTransactionsCount: () => number;
   /** Fim de sessão: apaga a fila e a contagem. */
   reset: () => void;
 }
@@ -308,9 +307,6 @@ export const useReviewStore = create<ReviewState>((set, get) => ({
 
   applyTransaction: (updated) =>
     set({ groups: applyTransactionToGroups(get().groups, updated) }),
-
-  pendingTransactionsCount: () =>
-    get().groups.reduce((sum, g) => sum + g.transactions.length, 0),
 
   // Fim de sessão: a fila de revisão é o extrato em outro recorte, e a
   // contagem alimenta o bloco "N para revisar" da Home — que apareceria para

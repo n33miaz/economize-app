@@ -41,8 +41,6 @@ const MARCA = 10;
 
 interface Props {
   indicador: Indicator;
-  /** "favorito" quando a pessoa escolheu; "destaque" quando é curadoria. */
-  origem: "favorito" | "destaque";
   onPress: () => void;
 }
 
@@ -70,7 +68,7 @@ interface Props {
  * "179.722 pts" aqui e "R$ 179.722,48" ali — que foi um defeito real desta
  * tela.
  */
-export default function MarketHeadline({ indicador, origem, onPress }: Props) {
+export default function MarketHeadline({ indicador, onPress }: Props) {
   const t = useTheme();
 
   const valor = indicador.points ?? indicador.buy;
@@ -109,8 +107,7 @@ export default function MarketHeadline({ indicador, origem, onPress }: Props) {
       // Uma frase só: sem isto o leitor de tela leria código, valor, variação,
       // os dois extremos e a frase como seis coisas sem relação
       accessibilityLabel={
-        `${origem === "favorito" ? "Seu favorito" : "Destaque"}: ` +
-        `${nome}. ${formatIndicatorValue({
+        `Seu favorito: ${nome}. ${formatIndicatorValue({
           value: valor,
           type: indicador.type,
         })}. ${frase} Abrir detalhes`
@@ -124,14 +121,12 @@ export default function MarketHeadline({ indicador, origem, onPress }: Props) {
       }}
     >
       <View style={{ flexDirection: "row", alignItems: "center" }}>
-        {origem === "favorito" && (
-          <Star
-            size={12}
-            color={t.accent.neon}
-            fill={t.accent.neon}
-            style={{ marginRight: spacing[1] }}
-          />
-        )}
+        <Star
+          size={12}
+          color={t.accent.neon}
+          fill={t.accent.neon}
+          style={{ marginRight: spacing[1] }}
+        />
         <Text
           numberOfLines={1}
           style={{

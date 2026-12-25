@@ -109,7 +109,6 @@ function prepararStores() {
     descartarArquivoRecebido: jest.fn(),
     importarArquivoRecebido: jest.fn(),
     applyTransaction: jest.fn(),
-    calculateMetrics: () => ({ income: 0, expense: 194.99, total: -194.99 }),
   } as never);
   useFamilyStore.setState({
     hasFamily: false,
@@ -138,9 +137,7 @@ function prepararStores() {
   useConnectorStore.setState({
     status: { enabled: false, configured: false, itemCount: 0 },
     items: [],
-    isChecking: false,
     isSyncing: false,
-    isLoadingItems: false,
     isLinking: false,
     error: null,
     checkStatus: jest.fn().mockResolvedValue(undefined),

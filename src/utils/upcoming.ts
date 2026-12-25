@@ -87,7 +87,6 @@ export interface BuildUpcomingInput {
   accounts: ConnectorAccount[];
   installments: InstallmentOverview | null;
   today?: Date;
-  days?: number;
 }
 
 /**
@@ -295,7 +294,7 @@ export function duePillLabel(item: Pick<UpcomingItem, "daysUntil" | "dueDate">):
 
 export function buildUpcoming(input: BuildUpcomingInput): UpcomingOverview {
   const today = input.today ?? new Date();
-  const days = input.days ?? UPCOMING_WINDOW_DAYS;
+  const days = UPCOMING_WINDOW_DAYS;
 
   const recorrencias = recurrenceItems(input.series, today, days);
   const temRecorrenciaDeFatura = recorrencias.some((item) =>

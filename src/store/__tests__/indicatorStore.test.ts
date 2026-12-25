@@ -166,20 +166,6 @@ describe("indicatorStore", () => {
     expect(useIndicatorStore.getState().getIndexes()).toHaveLength(1);
   });
 
-  it("moedas globais devolvem só os códigos pedidos", () => {
-    useIndicatorStore.setState({
-      indicators: [
-        ind({ code: "USD", name: "Dólar" }),
-        ind({ code: "EUR", name: "Euro" }),
-        ind({ code: "GBP", name: "Libra" }),
-      ],
-    });
-
-    const escolhidas = useIndicatorStore.getState().getGlobalCurrencies(["USD", "GBP"]);
-
-    expect(escolhidas.map((m) => m.code)).toEqual(["USD", "GBP"]);
-  });
-
   it("retrato de favorito não duplica quando o mesmo ativo é regravado", () => {
     const item = ind({ id: "f1", code: "PETR4", name: "Petrobras" });
     useIndicatorStore.getState().upsertFavoriteSnapshot(item);

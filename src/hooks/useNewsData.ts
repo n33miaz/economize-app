@@ -13,8 +13,6 @@ interface UseNewsData {
   articles: NewsArticle[];
   loading: boolean;
   error: string | null;
-  /** Hora do último ciclo bom do agregador no servidor; null em boot frio. */
-  updatedAt: string | null;
   /** Puxar para atualizar: ignora o TTL. */
   fetchNews: () => Promise<void>;
 }
@@ -68,7 +66,6 @@ export default function useNewsData(
     // renovação silenciosa não pode apagar a tela que o usuário já está lendo
     loading: isLoading && !entry,
     error,
-    updatedAt: entry?.updatedAt ?? null,
     fetchNews,
   };
 }

@@ -24,23 +24,13 @@ const PERTO_DO_EXTREMO = 0.2;
  * dizendo, com o dedo, qual ativo importa — e o primeiro favorito é o que ela
  * pôs primeiro.
  *
- * <p>Sem favorito nenhum, vale o primeiro destaque curado da aba: é o que a
- * tela já mostrava em cima antes desta escolha. Sem os dois, não há manchete —
- * e a tela começa direto pela grade, em vez de reservar espaço para um card
- * vazio.
+ * <p>Sem favorito nenhum, não há manchete — e a tela começa direto pela grade,
+ * em vez de reservar espaço para um card vazio.
  */
 export function ativoDaManchete(
   favoritos: readonly Indicator[],
-  destaques: readonly Indicator[],
 ): Indicator | null {
-  return favoritos[0] ?? destaques[0] ?? null;
-}
-
-/** De onde a manchete saiu, para a tela poder dizer isso a quem lê. */
-export function origemDaManchete(
-  favoritos: readonly Indicator[],
-): "favorito" | "destaque" {
-  return favoritos.length > 0 ? "favorito" : "destaque";
+  return favoritos[0] ?? null;
 }
 
 /**

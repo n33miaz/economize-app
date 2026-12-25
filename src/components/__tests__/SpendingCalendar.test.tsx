@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render } from "@testing-library/react-native";
+import { render } from "@testing-library/react-native";
 
 import SpendingCalendar from "../SpendingCalendar";
 import type { DailyTotal } from "../../services/api";
@@ -35,28 +35,6 @@ describe("Calendário na tela", () => {
     );
 
     expect(getByLabelText("Dia 1, sem movimento")).toBeTruthy();
-  });
-
-  it("tocar num dia com movimento abre aquele dia", () => {
-    const abrir = jest.fn();
-    const { getByLabelText } = render(
-      <SpendingCalendar month="2026-09" days={SETEMBRO} onSelectDay={abrir} />,
-    );
-
-    fireEvent.press(getByLabelText(/Dia 5, saída de /));
-
-    expect(abrir).toHaveBeenCalledWith("2026-09-05");
-  });
-
-  it("dia sem movimento não é botão — não há o que abrir", () => {
-    const abrir = jest.fn();
-    const { getByLabelText } = render(
-      <SpendingCalendar month="2026-09" days={SETEMBRO} onSelectDay={abrir} />,
-    );
-
-    fireEvent.press(getByLabelText("Dia 1, sem movimento"));
-
-    expect(abrir).not.toHaveBeenCalled();
   });
 
   it("o rodapé conta os dias com saída e nomeia o maior", () => {

@@ -59,9 +59,7 @@ const recusaFinal = (status: number | undefined): boolean =>
 interface ConnectorState {
   status: ConnectorStatus;
   items: ConnectorItem[];
-  isChecking: boolean;
   isSyncing: boolean;
-  isLoadingItems: boolean;
   /** Cobre pegar o token e gravar o item — os dois travam o botão. */
   isLinking: boolean;
   error: string | null;
@@ -79,16 +77,13 @@ interface ConnectorState {
   finishConnect: (itemId: string) => Promise<FinishConnectResult>;
   unlink: (id: string) => Promise<boolean>;
   runSync: (days?: number) => Promise<ConnectorSyncResult | null>;
-  clearError: () => void;
   reset: () => void;
 }
 
 const vazio = () => ({
   status: { enabled: false, configured: false, itemCount: 0 } as ConnectorStatus,
   items: [] as ConnectorItem[],
-  isChecking: false,
   isSyncing: false,
-  isLoadingItems: false,
   isLinking: false,
   error: null as string | null,
 });
@@ -100,19 +95,16 @@ export const useConnectorStore = create<ConnectorState>((set, get) => ({
   ...vazio(),
 
   checkStatus: async () => {
-    set({ isChecking: true });
     const status = await getConnectorStatus();
-    set({ status, isChecking: false });
+    set({ status });
   },
 
   fetchItems: async () => {
     if (!get().status.enabled) return;
-    set({ isLoadingItems: true });
     try {
-      set({ items: await listConnectorItems(), isLoadingItems: false });
+      set({ items: await listConnectorItems() });
     } catch {
       // Lista de conexões é acessório: falhar aqui não derruba a tela
-      set({ isLoadingItems: false });
     }
   },
 
@@ -232,7 +224,6 @@ export const useConnectorStore = create<ConnectorState>((set, get) => ({
     }
   },
 
-  clearError: () => set({ error: null }),
   reset: () => set(vazio()),
 }));
 

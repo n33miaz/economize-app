@@ -13,7 +13,6 @@ import type {
   RecurrenceAmountType,
   RecurrenceCadence,
   RecurrenceFlow,
-  RecurrenceSource,
   RecurringSeries,
 } from "../services/api";
 import {
@@ -48,16 +47,6 @@ export const FLOW_LABELS: Record<RecurrenceFlow, string> = {
   EXPENSE: "Saída",
   INCOME: "Entrada",
   INTERNAL: "Transferência própria",
-};
-
-export const AMOUNT_TYPE_LABELS: Record<RecurrenceAmountType, string> = {
-  FIXED: "Valor fixo",
-  VARIABLE: "Valor variável",
-};
-
-export const SOURCE_LABELS: Record<RecurrenceSource, string> = {
-  DETECTED: "Detectada",
-  USER: "Agendada por você",
 };
 
 export function cadenceLabel(cadence: RecurrenceCadence): string {

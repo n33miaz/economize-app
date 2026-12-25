@@ -162,8 +162,3 @@ export function descreverNota(nota: NotaFiscal): string {
   partes.push(`${String(nota.mes).padStart(2, "0")}/${nota.ano}`);
   return partes.join(" · ");
 }
-
-/** A chave em blocos de quatro, como ela vem impressa no cupom. */
-export function formatarChave(chave: string): string {
-  return (somenteDigitos(chave).match(/.{1,4}/g) ?? []).join(" ");
-}

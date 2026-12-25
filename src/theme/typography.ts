@@ -22,27 +22,7 @@ export const FONT_SIZES = [
   10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 36, 40,
 ] as const;
 
-export type FontSize = (typeof FONT_SIZES)[number];
-
 export const typography = {
-  display: {
-    fontFamily: "Roboto_700Bold",
-    fontSize: 40,
-    lineHeight: 44,
-    letterSpacing: 0,
-  },
-  heading1: {
-    fontFamily: "Roboto_700Bold",
-    fontSize: 28,
-    lineHeight: 32,
-    letterSpacing: 0,
-  },
-  heading2: {
-    fontFamily: "Roboto_700Bold",
-    fontSize: 22,
-    lineHeight: 28,
-    letterSpacing: 0,
-  },
   heading3: {
     fontFamily: "Roboto_700Bold",
     fontSize: 18,

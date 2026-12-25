@@ -47,7 +47,6 @@ const BASE_VAZIA = {
   isSaving: false,
   isIncomeLoading: false,
   hasLoadedIncomeOnce: true,
-  isCommittedLoading: false,
   hasLoadedCommittedOnce: true,
   error: null,
   incomeError: null,

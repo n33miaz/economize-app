@@ -44,7 +44,6 @@ interface InvestmentPositionSheetProps {
   /** Posição em edição; `null` cadastra uma nova. */
   position: InvestmentPosition | null;
   onClose: () => void;
-  onSaved?: (position: InvestmentPosition) => void;
 }
 
 const CURRENCY_OPTIONS = [
@@ -78,7 +77,6 @@ export default function InvestmentPositionSheet({
   visible,
   position,
   onClose,
-  onSaved,
 }: InvestmentPositionSheetProps) {
   const t = useTheme();
   const showToast = useToastStore((s) => s.showToast);
@@ -150,9 +148,9 @@ export default function InvestmentPositionSheet({
     setIsSaving(true);
     setFailure(null);
     try {
-      const saved = isEditing
-        ? await updatePosition(position.id, validation.payload)
-        : await createPosition(validation.payload);
+      await (isEditing
+        ? updatePosition(position.id, validation.payload)
+        : createPosition(validation.payload));
       // O ticker no exterior só ganha preço se alguém pedir a cotação: quem
       // cadastra a VT quer vê-la em reais, então o acompanhamento vem junto
       const suggested = interestSuggestedBy(validation.payload);
@@ -165,7 +163,6 @@ export default function InvestmentPositionSheet({
         }
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      onSaved?.(saved);
       onClose();
       showToast(isEditing ? "Posição atualizada." : "Posição cadastrada.", "success");
     } catch (e) {

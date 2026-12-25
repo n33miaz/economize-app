@@ -3,7 +3,6 @@ import {
   descreverNota,
   digitoVerificador,
   extrairChave,
-  formatarChave,
   formatarCnpj,
   lerNotaFiscal,
   totalDoQr,
@@ -37,8 +36,7 @@ describe("dígito verificador da chave", () => {
   });
 
   it("aceita a chave com a formatação em que ela vem impressa", () => {
-    expect(chaveValida(formatarChave(CHAVE))).toBe(true);
-    expect(formatarChave(CHAVE).split(" ")).toHaveLength(11);
+    expect(chaveValida(CHAVE.replace(/(.{4})/g, "$1 "))).toBe(true);
   });
 });
 
@@ -56,7 +54,7 @@ describe("achar a chave no que o leitor devolveu", () => {
 
   it("nos 44 dígitos crus, que é o que alguns leitores entregam", () => {
     expect(extrairChave(CHAVE)).toBe(CHAVE);
-    expect(extrairChave(`  ${formatarChave(CHAVE)}  `)).toBe(CHAVE);
+    expect(extrairChave(`  ${CHAVE.replace(/(.{4})/g, "$1 ")}  `)).toBe(CHAVE);
   });
 
   it("devolve null quando não há chave nenhuma", () => {

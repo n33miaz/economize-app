@@ -1,12 +1,8 @@
 import React, { useEffect } from "react";
-import { View, type StyleProp, type ViewStyle } from "react-native";
+import { View } from "react-native";
 
 import { useFamilyStore, type FamilyScope } from "../store/familyStore";
 import SegmentedControl from "./SegmentedControl";
-
-interface FamilyScopeToggleProps {
-  style?: StyleProp<ViewStyle>;
-}
 
 // Largura fixa: são dois rótulos curtos, e a pílula esticada na largura da
 // tela viraria uma barra — o controle é um ajuste de leitura, não a leitura
@@ -23,7 +19,7 @@ const TOGGLE_WIDTH = 168;
  * o usam não precisam saber que a casa existe para desenhá-lo, e para quem
  * nunca abriu a tela de Família é este `fetch` que faz o alternador aparecer.
  */
-export default function FamilyScopeToggle({ style }: FamilyScopeToggleProps) {
+export default function FamilyScopeToggle() {
   const hasFamily = useFamilyStore((s) => s.hasFamily);
   const hasLoadedOnce = useFamilyStore((s) => s.hasLoadedOnce);
   const isLoading = useFamilyStore((s) => s.isLoading);
@@ -38,7 +34,7 @@ export default function FamilyScopeToggle({ style }: FamilyScopeToggleProps) {
   if (!hasFamily) return null;
 
   return (
-    <View style={[{ width: TOGGLE_WIDTH }, style]}>
+    <View style={{ width: TOGGLE_WIDTH }}>
       <SegmentedControl<FamilyScope>
         size="sm"
         value={scope}

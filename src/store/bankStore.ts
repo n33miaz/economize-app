@@ -12,7 +12,6 @@ import {
 } from "../services/requestFailure";
 import { Platform } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
-import { calculateBankMetrics } from "../utils/bankMetrics";
 import { replaceTransaction } from "../utils/transactions";
 import { addDays, todayIso, type AnalysisRange } from "../utils/cycleWindow";
 import {
@@ -231,7 +230,6 @@ interface BankState {
   importarArquivoRecebido: () => Promise<StatementUploadResult | null>;
   /** Aplica a versão que o servidor devolveu (ex.: rename) sem refazer a lista. */
   applyTransaction: (updated: BankTransaction) => void;
-  calculateMetrics: () => { income: number; expense: number; total: number };
   /** Fim de sessão: apaga o extrato. Ver o comentário na implementação. */
   reset: () => void;
 }
@@ -446,7 +444,6 @@ export const useBankStore = create<BankState>((set, get) => {
       set({ transactions: replaceTransaction(get().transactions, updated) });
     },
 
-    calculateMetrics: () => calculateBankMetrics(get().transactions),
 
     // Fim de sessão. `fetchedAt` volta a null junto com a lista: era ele que
     // fazia a próxima conta ver o extrato da anterior por até um minuto, porque

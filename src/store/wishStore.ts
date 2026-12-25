@@ -55,7 +55,6 @@ interface WishState {
   isSaving: boolean;
   isIncomeLoading: boolean;
   hasLoadedIncomeOnce: boolean;
-  isCommittedLoading: boolean;
   hasLoadedCommittedOnce: boolean;
   isPatternLoading: boolean;
   hasLoadedPatternOnce: boolean;
@@ -119,7 +118,6 @@ const EMPTY = {
   isSaving: false,
   isIncomeLoading: false,
   hasLoadedIncomeOnce: false,
-  isCommittedLoading: false,
   hasLoadedCommittedOnce: false,
   isPatternLoading: false,
   hasLoadedPatternOnce: false,
@@ -190,13 +188,11 @@ export const useWishStore = create<WishState>((set, get) => ({
   },
 
   fetchCommitted: async () => {
-    const naMesmaSessao = acompanharSessao();
-    set({ isCommittedLoading: true, committedError: null });
+    set({ committedError: null });
     try {
       const data = await getCommittedOverview();
       set({
         committed: data,
-        isCommittedLoading: false,
         hasLoadedCommittedOnce: true,
       });
     } catch (e) {
@@ -204,14 +200,8 @@ export const useWishStore = create<WishState>((set, get) => ({
         e,
         "Não foi possível ver o que já está comprometido.",
       );
-      if (!message) {
-        if (naMesmaSessao()) set({ isCommittedLoading: false });
-        return;
-      }
-      set({
-        committedError: message,
-        isCommittedLoading: false,
-      });
+      if (!message) return;
+      set({ committedError: message });
     }
   },
 

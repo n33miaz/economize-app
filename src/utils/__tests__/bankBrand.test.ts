@@ -1,6 +1,4 @@
 import {
-  BANK_KEYS,
-  BANK_LOGOS,
   bankKeyFor,
   bankMonogram,
   bankWords,
@@ -59,12 +57,6 @@ describe("bankKeyFor", () => {
     expect(bankKeyFor("")).toBeNull();
     expect(bankKeyFor("   ")).toBeNull();
     expect(bankKeyFor("...")).toBeNull();
-  });
-
-  it("toda chave tem logo embalado", () => {
-    for (const key of BANK_KEYS) {
-      expect(BANK_LOGOS[key]).toBeDefined();
-    }
   });
 });
 

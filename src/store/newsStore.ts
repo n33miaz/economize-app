@@ -18,14 +18,11 @@ export interface NewsQuery {
 
 interface NewsResponsePayload {
   articles: NewsArticle[];
-  /** Último ciclo bom do agregador no servidor; null em boot frio. */
-  updatedAt?: string | null;
 }
 
 /** Uma resposta boa guardada, com a hora em que ela chegou. */
 export interface NewsEntry {
   articles: NewsArticle[];
-  updatedAt: string | null;
   /** `Date.now()` da resposta — é o que o TTL compara. */
   fetchedAt: number;
 }
@@ -119,7 +116,6 @@ export const useNewsStore = create<NewsState>((set, get) => ({
             ...state.entries,
             [key]: {
               articles: response.data.articles ?? [],
-              updatedAt: response.data.updatedAt ?? null,
               fetchedAt: Date.now(),
             },
           },

@@ -11,7 +11,6 @@ import {
   INVESTMENT_TYPE_ORDER,
   buildWatchCards,
   explainIndicatorForUser,
-  formatBRLOrNull,
   formatProfit,
   formatRate,
   formatRelativeTime,
@@ -284,12 +283,6 @@ describe("positionCurrentValue — em reais, ou null", () => {
 });
 
 describe("profitOf e formatProfit", () => {
-  it("formatBRLOrNull deixa o nulo passar para a tela decidir", () => {
-    expect(formatBRLOrNull(1234.5)).toBe(formatBRL(1234.5));
-    expect(formatBRLOrNull(null)).toBeNull();
-    expect(formatBRLOrNull(Number.NaN)).toBeNull();
-  });
-
   it("valor e percentual sobre o investido", () => {
     expect(profitOf(10000, 10450.5)).toEqual({ value: 450.5, percent: 4.505 });
     expect(profitOf(1000, 900)).toEqual({ value: -100, percent: -10 });

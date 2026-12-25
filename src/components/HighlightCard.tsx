@@ -17,12 +17,6 @@ interface HighlightCardProps {
   onPress?: () => void;
   /** Tipo do indicador — decide o formato do valor (moeda vs. pontos) */
   type?: string;
-  /**
-   * Versão menor para a fila horizontal do telefone: padding e valor um
-   * degrau abaixo, para caberem dois cards e meio nos 390 px em vez de um e
-   * meio — quem rola precisa VER que há mais à direita.
-   */
-  compact?: boolean;
 }
 
 /**
@@ -38,7 +32,6 @@ interface HighlightCardProps {
  * react-native-web e não há como encolher a fonte no navegador.
  */
 const CARD_WIDTH = { min: 150, max: 240 } as const;
-const CARD_WIDTH_COMPACT = { min: 132, max: 200 } as const;
 
 export default function HighlightCard({
   title,
@@ -47,7 +40,6 @@ export default function HighlightCard({
   Icon,
   onPress,
   type,
-  compact = false,
 }: HighlightCardProps) {
   const t = useTheme();
   const { pressStyle, onPressIn, onPressOut } = usePressScale();
@@ -64,14 +56,12 @@ export default function HighlightCard({
         : SEM_VALOR
       : formatBRLCompact(value);
 
-  const largura = compact ? CARD_WIDTH_COMPACT : CARD_WIDTH;
-
   return (
     <Animated.View
       style={[
         {
-          minWidth: largura.min,
-          maxWidth: largura.max,
+          minWidth: CARD_WIDTH.min,
+          maxWidth: CARD_WIDTH.max,
           marginHorizontal: ds.spacing[2],
         },
         pressStyle,
@@ -85,7 +75,7 @@ export default function HighlightCard({
         accessibilityLabel={`Detalhes de ${title}`}
         accessibilityRole="button"
         style={{
-          padding: compact ? ds.spacing[4] : ds.spacing[5],
+          padding: ds.spacing[5],
           borderRadius: ds.radius["2xl"],
           borderWidth: 1,
           borderColor: t.border.default,
@@ -97,7 +87,7 @@ export default function HighlightCard({
           style={{
             flexDirection: "row",
             alignItems: "center",
-            marginBottom: compact ? ds.spacing[2] : ds.spacing[3],
+            marginBottom: ds.spacing[3],
           }}
         >
           <View
@@ -108,14 +98,14 @@ export default function HighlightCard({
               backgroundColor: t.background.elevated,
             }}
           >
-            <Icon size={compact ? 16 : 20} color={t.text.secondary} />
+            <Icon size={20} color={t.text.secondary} />
           </View>
           {/* `flexShrink: 1` é o que faz o corte acontecer no título, e não
               no ícone ao lado dele */}
           <Text
             numberOfLines={1}
             style={[
-              compact ? ds.typography.bodySm : ds.typography.body,
+              ds.typography.body,
               { color: t.text.secondary, flexShrink: 1 },
             ]}
           >
@@ -126,7 +116,7 @@ export default function HighlightCard({
         <Text
           numberOfLines={1}
           style={[
-            compact ? ds.typography.numericMd : ds.typography.numericLg,
+            ds.typography.numericLg,
             { color: t.text.primary, marginBottom: ds.spacing[2] },
           ]}
         >

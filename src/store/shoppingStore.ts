@@ -99,10 +99,6 @@ interface ShoppingState {
   hasHydrated: boolean;
 
   createTrip: (input: NewTripInput) => string;
-  updateTrip: (
-    clientId: string,
-    patch: Partial<Pick<ShoppingTrip, "storeName" | "budget" | "notes" | "shareWithFamily">>,
-  ) => void;
   addItem: (tripClientId: string, input: ItemInput) => string;
   /**
    * Escreve a LISTA de uma vez: nomes que ainda não estão na compra entram
@@ -123,9 +119,6 @@ interface ShoppingState {
     /** A chave do cupom, quando a nota foi lida no caixa. */
     receiptKey?: string | null,
   ) => Promise<void>;
-  /** Reabre uma compra fechada por engano. */
-  reopenTrip: (clientId: string) => void;
-  removeTrip: (clientId: string) => void;
   fetchReconcileCandidates: (clientId: string) => Promise<ReconcileCandidate[]>;
   reconcile: (clientId: string, transactionId: string) => Promise<ShoppingOutcome>;
   /**
@@ -207,17 +200,6 @@ export const useShoppingStore = create(
         };
         set((state) => ({ trips: sortTrips([trip, ...state.trips]) }));
         return trip.clientId;
-      },
-
-      updateTrip: (clientId, patch) => {
-        const now = nowIso();
-        set((state) => ({
-          trips: state.trips.map((trip) =>
-            trip.clientId === clientId
-              ? { ...trip, ...patch, clientUpdatedAt: now, dirty: true }
-              : trip,
-          ),
-        }));
       },
 
       addItem: (tripClientId, input) => {
@@ -367,27 +349,6 @@ export const useShoppingStore = create(
         // O `PUT` leva o status fechado e a data: é o mesmo caminho do resto
         // e funciona na fila offline. Sem sinal, sobe na próxima volta
         await get().sync();
-      },
-
-      reopenTrip: (clientId) => {
-        const now = nowIso();
-        set((state) => ({
-          trips: sortTrips(
-            state.trips.map((trip) =>
-              trip.clientId === clientId && trip.status === "CLOSED"
-                ? { ...trip, status: "OPEN", closedAt: null, clientUpdatedAt: now, dirty: true }
-                : trip,
-            ),
-          ),
-        }));
-      },
-
-      removeTrip: (clientId) => {
-        // Só compras que o servidor ainda não viu somem de verdade; uma que
-        // já subiu voltaria no próximo `pull`. Apagar no servidor é v2
-        set((state) => ({
-          trips: state.trips.filter((trip) => trip.clientId !== clientId),
-        }));
       },
 
       fetchReconcileCandidates: async (clientId) => {

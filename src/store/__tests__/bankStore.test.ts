@@ -198,16 +198,6 @@ describe("bankStore", () => {
     expect(lista.find((t) => t.id === "t2")?.description).toBe("Lançamento");
   });
 
-  it("as métricas saem da lista carregada", () => {
-    useBankStore.setState({ transactions: [tx("t1", 1000), tx("t2", -300)] });
-
-    const metricas = useBankStore.getState().calculateMetrics();
-
-    expect(metricas.income).toBe(1000);
-    expect(metricas.expense).toBe(300);
-    expect(metricas.total).toBe(700);
-  });
-
   describe("primeira carga em duas fases", () => {
     const recente = tx("r1", -12);
     const antigo = { ...tx("a1", -99), date: "2024-01-10T00:00:00Z" } as BankTransaction;

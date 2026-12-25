@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { View, ViewStyle } from "react-native";
+import { View } from "react-native";
 import Animated, {
   interpolate,
   useAnimatedStyle,
@@ -37,10 +37,9 @@ interface Props {
   back: React.ReactNode;
   /** Controlado por quem chama: é ele que decide o que abre o verso. */
   flipped: boolean;
-  style?: ViewStyle;
 }
 
-export default function FlipCard({ front, back, flipped, style }: Props) {
+export default function FlipCard({ front, back, flipped }: Props) {
   const reduzido = useReducedMotion();
   // Sem Reanimated no caminho quando o sistema pede menos movimento: o valor
   // salta, e o `interpolate` abaixo entrega 0 ou 180 direto
@@ -71,7 +70,7 @@ export default function FlipCard({ front, back, flipped, style }: Props) {
   }));
 
   return (
-    <View style={style}>
+    <View>
       {/* A frente ocupa o fluxo e define a altura; o verso é sobreposto. Com
           os dois absolutos o contêiner teria altura zero */}
       <Animated.View style={frenteStyle}>{front}</Animated.View>

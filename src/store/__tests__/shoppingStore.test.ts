@@ -14,7 +14,6 @@ jest.mock("../../services/api", () => ({
   reconcileShoppingTrip: jest.fn(),
   getShoppingReconcileCandidates: jest.fn(),
   getShoppingPriceHistory: jest.fn(),
-  getShoppingSummary: jest.fn(),
 }));
 
 const api = jest.requireMock("../../services/api");

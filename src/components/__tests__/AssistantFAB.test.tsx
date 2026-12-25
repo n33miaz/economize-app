@@ -73,12 +73,6 @@ describe("AssistantFAB", () => {
     expect(mockNavigate).toHaveBeenCalledWith("IA Assist", { origin: "fatura" });
   });
 
-  it("o rótulo pode mudar, e é ele que o leitor de tela anuncia", () => {
-    const { getByLabelText } = montar({ label: "Perguntar ao Nino" });
-
-    expect(getByLabelText("Perguntar ao Nino")).toBeTruthy();
-  });
-
   it("a altura exportada é a real, para as listas reservarem rodapé", () => {
     // ícone 18 + 12 de padding em cima e embaixo + as duas bordas de 2
     expect(ASSISTANT_FAB_HEIGHT).toBe(52);

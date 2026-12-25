@@ -15,13 +15,6 @@ import { boxNone } from "../utils/pointerEvents";
 import { assistantLabel, type AssistantOrigin } from "../utils/assistantEntry";
 
 interface AssistantFABProps {
-  label?: string;
-  /**
-   * Distância explícita do rodapé. Sem ela o botão decide sozinho — ver
-   * `useAssistantFabOffset`. Só passe quando a tela tem um rodapé próprio
-   * (barra de ações fixa) que o botão precisa respeitar.
-   */
-  bottomOffset?: number;
   /**
    * De qual tela a porta está sendo aberta (EC-201).
    *
@@ -65,29 +58,23 @@ export const ASSISTANT_FAB_GAP = spacing[5];
  * <p>Exportado para as listas reservarem o rodapé com a MESMA conta que o
  * botão usa: `useAssistantFabOffset() + ASSISTANT_FAB_HEIGHT + spacing[4]`.
  */
-export function useAssistantFabOffset(bottomOffset?: number): number {
+export function useAssistantFabOffset(): number {
   const insets = useSafeAreaInsets();
   const tabBarHeight = useContext(TabBarHeightContext);
-  if (bottomOffset !== undefined) return bottomOffset;
   return tabBarHeight === undefined
     ? insets.bottom + ASSISTANT_FAB_GAP
     : ASSISTANT_FAB_GAP;
 }
 
-export default function AssistantFAB({
-  label,
-  bottomOffset,
-  origin,
-}: AssistantFABProps) {
+export default function AssistantFAB({ origin }: AssistantFABProps) {
   const t = useTheme();
   const navigation = useNavigation();
   const { fabEntering } = useMotionPresets();
-  const bottom = useAssistantFabOffset(bottomOffset);
+  const bottom = useAssistantFabOffset();
 
-  // Rótulo explícito vence a origem; sem os dois, o genérico. "Fale com o
-  // Nino" em toda parte é o mesmo botão de sempre — dizer sobre O QUÊ se vai
+  // Sem origem, o genérico. "Fale com o Nino" em toda parte é o mesmo botão de sempre — dizer sobre O QUÊ se vai
   // falar é o que transforma um botão numa porta
-  const rotulo = label ?? assistantLabel(origin);
+  const rotulo = assistantLabel(origin);
 
   const handlePress = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);

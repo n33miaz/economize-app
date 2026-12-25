@@ -1,5 +1,5 @@
 import React from "react";
-import { View, ViewStyle } from "react-native";
+import { View } from "react-native";
 
 import { useTheme } from "../theme/ThemeProvider";
 import { radius } from "../theme/ds";
@@ -17,7 +17,6 @@ export interface Slice {
 interface Props {
   slices: Slice[];
   height?: number;
-  style?: ViewStyle;
 }
 
 /**
@@ -39,7 +38,7 @@ interface Props {
  * é a troca certa: a barra é sobre proporção percebida, e a lista abaixo tem
  * o número exato.
  */
-export default function ProportionBar({ slices, height = 6, style }: Props) {
+export default function ProportionBar({ slices, height = 6 }: Props) {
   const t = useTheme();
 
   const total = slices.reduce((soma, fatia) => soma + Math.max(0, fatia.value), 0);
@@ -63,16 +62,13 @@ export default function ProportionBar({ slices, height = 6, style }: Props) {
       accessible
       accessibilityRole="image"
       accessibilityLabel={`Proporção do total: ${falado}`}
-      style={[
-        {
-          flexDirection: "row",
-          height,
-          borderRadius: radius.full,
-          overflow: "hidden",
-          backgroundColor: t.background.elevated,
-        },
-        style,
-      ]}
+      style={{
+        flexDirection: "row",
+        height,
+        borderRadius: radius.full,
+        overflow: "hidden",
+        backgroundColor: t.background.elevated,
+      }}
     >
       {proporcoes.map((fatia) => (
         <View
