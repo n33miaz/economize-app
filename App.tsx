@@ -26,6 +26,7 @@ import UpdateBanner from "./src/components/UpdateBanner";
 import { usePreferencesStore } from "./src/store/preferencesStore";
 import { useTheme, useThemeSync } from "./src/theme/ThemeProvider";
 import { lightTheme } from "./src/theme/colors";
+import { clearLeftoverExports } from "./src/utils/cachedFiles";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -54,6 +55,11 @@ export default function App() {
   useEffect(() => {
     if (prefsHydrated) usePreferencesStore.getState().bumpSessionCount();
   }, [prefsHydrated]);
+
+  // Em segundo plano: nada na abertura espera por ela, e ela nunca rejeita
+  useEffect(() => {
+    void clearLeftoverExports();
+  }, []);
 
   useEffect(() => {
     async function prepare() {

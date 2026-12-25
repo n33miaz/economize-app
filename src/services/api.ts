@@ -7,7 +7,7 @@ import { useToastStore } from "../store/toastStore";
 import { healthUrlFrom, waitForServer } from "../store/serverStore";
 import { APP_VERSION, platformHeader, versionHeaders } from "../utils/appVersion";
 import { isTokenExpired, userKeyFromToken } from "../utils/sessionIdentity";
-import { decideDeletion } from "./accountDeletion";
+import { decideDeletion, type DeletionMark } from "./accountDeletion";
 import type { AnalysisRange } from "../utils/cycleWindow";
 import {
   SessionEndedError,
@@ -26,7 +26,7 @@ declare module "axios" {
      */
     replaySafe?: boolean;
     /** Só na exclusão da conta: a marca que havia antes desta tentativa. */
-    deletionMarkBefore?: string | null;
+    deletionMarkBefore?: DeletionMark | null;
   }
 }
 
@@ -185,7 +185,7 @@ const sleep = (ms: number) =>
 export function settleGlobalRefusal(
   error: unknown,
   sentWith: string | null | undefined,
-  deletionMarkBefore?: string | null,
+  deletionMarkBefore?: DeletionMark | null,
 ): unknown | null {
   const failure = describeRequestFailure(error);
 
@@ -240,8 +240,8 @@ export function settleGlobalRefusal(
 
 /**
  * Uma resposta boa a um pedido que saiu DEPOIS da última tentativa de exclusão
- * prova que a conta existe. Só as rotas `/users/me`, que não respondem sem
- * conta: cotações e notícias não provam nada.
+ * prova que a conta existe, passado o prazo de `decideDeletion`. Só as rotas
+ * `/users/me`, que não respondem sem conta: cotações e notícias não provam nada.
  */
 function settleLaterSuccess(config: RetryableRequest): void {
   if (config._afterDeletion !== deletionsStarted) return;
@@ -2064,10 +2064,11 @@ export const deleteMyAccount = async (
   const { token, pendingDeletion: before, setPendingDeletion } =
     useAuthStore.getState();
   const account = userKeyFromToken(token);
+  const at = Date.now();
   deletionsStarted++;
   deletionsRunning++;
   try {
-    await setPendingDeletion(account);
+    await setPendingDeletion(account === null ? null : { account, at });
     await api.delete("/users/me", {
       data: code ? { password, code } : { password },
       // o servidor só responde depois de desfazer cada conexão bancária
@@ -2083,6 +2084,7 @@ export const deleteMyAccount = async (
       status,
       before,
       account,
+      now: at,
       tokenExpired: isTokenExpired(token),
     });
     void setPendingDeletion(mark);

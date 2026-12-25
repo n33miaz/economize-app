@@ -1,6 +1,10 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import { decideDeletion } from "../services/accountDeletion";
+import {
+  decideDeletion,
+  readDeletionMark,
+  type DeletionMark,
+} from "../services/accountDeletion";
 import api from "../services/api";
 import {
   deviceLabel,
@@ -46,14 +50,21 @@ interface AuthState {
   lastUserKey: string | null;
   /**
    * De quem é a exclusão de conta que saiu daqui e ainda não teve resposta (o
-   * mesmo resumo do `lastUserKey`). O servidor exclui a conta e encerra as
-   * sessões ANTES de responder: com a marca, o 401 dessa conta é lido como a
-   * resposta que não chegou. Vai para o disco com o token, e sobrevive a
+   * mesmo resumo do `lastUserKey`), e quando ela saiu. O servidor exclui a
+   * conta e encerra as sessões ANTES de responder: com a marca, o 401 dessa
+   * conta é lido como a resposta que não chegou. Vai para o disco com o token, e sobrevive a
    * fechar o app e à sessão vencida; quem sai à mão a resolve no `logout`.
    */
-  pendingDeletion: string | null;
+  pendingDeletion: DeletionMark | null;
+  /**
+   * Quantas sessões já entraram nesta execução do app. É o que separa o token
+   * renovado pela troca de senha (mesma entrada) de sair e entrar de novo com a
+   * mesma conta: o token não diz qual dos dois foi. Só em memória, como os
+   * trabalhos em curso que precisam saber de qual entrada são.
+   */
+  signIns: number;
   /** Grava a marca que `decideDeletion` mandou; resolve com ela no disco. */
-  setPendingDeletion: (mark: string | null) => Promise<void>;
+  setPendingDeletion: (mark: DeletionMark | null) => Promise<void>;
   login: (
     email: string,
     password: string,
@@ -82,8 +93,17 @@ interface AuthState {
 }
 
 /** O servidor acabou de dar um token a esta conta: ela existe. */
-const markAfterNewToken = (before: string | null, account: string | null) =>
-  decideDeletion({ deletion: false, status: 200, before, account }).mark;
+const markAfterNewToken = (
+  before: DeletionMark | null,
+  account: string | null,
+) =>
+  decideDeletion({
+    deletion: false,
+    status: 200,
+    before,
+    account,
+    newSession: true,
+  }).mark;
 
 /**
  * A ÚNICA porta por onde uma sessão entra no estado: login direto, segundo
@@ -115,6 +135,7 @@ function openSession(token: string, userName: string): void {
     userName,
     lastUserKey: userKey,
     pendingDeletion: markAfterNewToken(state.pendingDeletion, userKey),
+    signIns: state.signIns + 1,
     isLoading: false,
     error: null,
   }));
@@ -143,7 +164,7 @@ function pickPersisted(state: Partial<AuthState>): PersistedAuth {
     token: state.token ?? null,
     userName: state.userName ?? null,
     lastUserKey: state.lastUserKey ?? null,
-    pendingDeletion: state.pendingDeletion ?? null,
+    pendingDeletion: readDeletionMark(state.pendingDeletion),
   };
 }
 
@@ -166,6 +187,7 @@ export const useAuthStore = create(
       hasHydrated: false,
       lastUserKey: null,
       pendingDeletion: null,
+      signIns: 0,
 
       setPendingDeletion: async (mark) => {
         set({ pendingDeletion: mark });
@@ -313,7 +335,7 @@ export const useAuthStore = create(
         if (
           cause !== "refused" &&
           pendingDeletion !== null &&
-          pendingDeletion === userKeyFromToken(token)
+          pendingDeletion.account === userKeyFromToken(token)
         ) {
           const { forgetDeletedAccount } = require("../utils/localData");
           void forgetDeletedAccount();

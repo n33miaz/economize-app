@@ -31,8 +31,9 @@ export interface DeviceFile {
   /** ...ou um arquivo já baixado no cache do app (o ZIP, que é binário). */
   sourceUri?: string;
   /**
-   * Conferido depois de cada passo no disco: lança quando o arquivo já não deve
-   * ser entregue, e o que tiver sido gravado na pasta escolhida é apagado.
+   * Conferido depois de cada espera, antes de gravar e de compartilhar: lança
+   * quando o arquivo já não deve ser entregue, e o que tiver sido criado na
+   * pasta escolhida é apagado.
    */
   ensureWanted?: () => void;
 }
@@ -46,14 +47,22 @@ export async function discardFile(uri: string): Promise<void> {
   }
 }
 
-let cacheFolders = 0;
+/** Começo do nome de toda pasta de exportação no cache. */
+export const EXPORT_PREFIX = "economize-";
+
+/** As pastas que ESTA execução do app criou; as outras são de uma anterior. */
+const ownFolders = new Set<string>();
+
+export const isOwnExportFolder = (name: string): boolean =>
+  ownFolders.has(name);
 
 /**
  * Empresta a `use` um endereço no cache que nenhuma outra entrega tem, e apaga
  * só ele no fim, dê certo ou não: são dados financeiros da pessoa.
  *
  * <p>O que é único é a PASTA, e não o arquivo: o share sheet do iOS mostra e
- * salva o nome do próprio arquivo. O prefixo é o que `clearCachedFiles` procura.
+ * salva o nome do próprio arquivo. O prefixo é o que `cachedFiles` procura: se o
+ * app for fechado com a folha aberta, quem apaga a pasta é a abertura seguinte.
  */
 export async function withOwnCacheFile<T>(
   fileName: string,
@@ -61,7 +70,10 @@ export async function withOwnCacheFile<T>(
 ): Promise<T> {
   const cache = FileSystem.cacheDirectory;
   if (!cache) throw new Error("Sem pasta de cache neste ambiente.");
-  const pasta = `${cache}economize-${Date.now()}-${++cacheFolders}/`;
+  const nome = `${EXPORT_PREFIX}${Date.now()}-${ownFolders.size + 1}`;
+  // Anotada antes de existir: a limpeza da abertura nunca a vê sem dono
+  ownFolders.add(nome);
+  const pasta = `${cache}${nome}/`;
   try {
     await FileSystem.makeDirectoryAsync(pasta, { intermediates: true });
     return await use(`${pasta}${fileName}`);
@@ -119,6 +131,7 @@ export async function saveFileOnDevice(file: DeviceFile): Promise<boolean> {
       file.mimeType,
     );
     try {
+      file.ensureWanted?.();
       if (base64 !== undefined) {
         await FileSystem.writeAsStringAsync(uri, base64, {
           encoding: FileSystem.EncodingType.Base64,
@@ -134,12 +147,14 @@ export async function saveFileOnDevice(file: DeviceFile): Promise<boolean> {
     return true;
   }
   const share = async (url: string) => {
+    file.ensureWanted?.();
     await Share.share({ title: file.fileName, url });
     return true;
   };
   // Um `sourceUri` é de quem baixou, e quem baixou o apaga
   if (file.sourceUri) return share(file.sourceUri);
   return withOwnCacheFile(file.fileName, async (uri) => {
+    file.ensureWanted?.();
     await FileSystem.writeAsStringAsync(uri, file.text ?? "");
     return share(uri);
   });

@@ -7,7 +7,11 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FileSystem from "expo-file-system";
 import * as SecureStore from "expo-secure-store";
 
-import { decideDeletion } from "../accountDeletion";
+import {
+  DELETION_PROOF_DELAY_MS,
+  decideDeletion,
+  readDeletionMark,
+} from "../accountDeletion";
 import api, { deleteMyAccount } from "../api";
 import { describeSaveFailure } from "../requestFailure";
 import { useAiStore } from "../../store/aiStore";
@@ -68,7 +72,8 @@ const entrar = (token: string) =>
     lastUserKey: userKeyFromToken(token),
     pendingDeletion: null,
   });
-const marca = () => useAuthStore.getState().pendingDeletion;
+/** De quem é a marca de agora. */
+const marca = () => useAuthStore.getState().pendingDeletion?.account ?? null;
 const favoritos = () => useFavoritesStore.getState().favorites;
 const aviso = () => useToastStore.getState().message;
 
@@ -93,8 +98,10 @@ afterAll(() => {
 });
 
 describe("decideDeletion: a decisão inteira", () => {
-  const EU = "eu";
-  const OUTRA = "outra";
+  const AGORA = 1_800_000_000_000;
+  const LIMITE = DELETION_PROOF_DELAY_MS;
+  const EU = { account: "eu", at: AGORA - LIMITE };
+  const OUTRA = { account: "outra", at: AGORA - LIMITE };
   const VALIDO = false;
   const VENCIDO = true;
   // [situação, veio da exclusão?, token do pedido, marca antes, marca depois, fim]
@@ -117,8 +124,9 @@ describe("decideDeletion: a decisão inteira", () => {
           deletion,
           status: 401,
           before,
-          account: EU,
+          account: "eu",
           tokenExpired,
+          now: AGORA,
         }),
       ).toEqual({ mark, end });
     },
@@ -138,15 +146,70 @@ describe("decideDeletion: a decisão inteira", () => {
     ["repetição, 426", true, 426, EU, EU, null],
     ["repetição, 429", true, 429, EU, EU, null],
     ["recusa com a marca de outra conta", true, 400, OUTRA, OUTRA, null],
-    ["500", true, 500, null, EU, null],
-    ["sem resposta", true, null, null, EU, null],
+    ["500", true, 500, null, { account: "eu", at: AGORA }, null],
+    ["sem resposta", true, null, null, { account: "eu", at: AGORA }, null],
+    ["repetição sem resposta: vale a hora dela", true, null, EU, { account: "eu", at: AGORA }, null],
     ["resposta boa e posterior", false, 200, EU, null, null],
     ["resposta boa, marca de outra conta", false, 200, OUTRA, OUTRA, null],
   ] as const)("%s", (_, deletion, status, before, mark, end) => {
-    expect(decideDeletion({ deletion, status, before, account: EU })).toEqual({
-      mark,
-      end,
+    expect(
+      decideDeletion({ deletion, status, before, account: "eu", now: AGORA }),
+    ).toEqual({ mark, end });
+  });
+
+  // [situação, hora da marca, a sessão é nova?, hora da marca que fica]
+  it.each([
+    ["dentro do limite: fica", AGORA - LIMITE + 1, false, AGORA - LIMITE + 1],
+    ["no limite: sai", AGORA - LIMITE, false, undefined],
+    ["hora no futuro (o relógio voltou): conta a partir de agora", AGORA + 1, false, AGORA],
+    ["sem hora (versão anterior): conta a partir de agora", null, false, AGORA],
+    ["sessão nova dentro do limite: sai", AGORA, true, undefined],
+    ["sessão nova, hora no futuro: sai", AGORA + 1, true, undefined],
+    ["sessão nova, sem hora: sai", null, true, undefined],
+  ] as const)("resposta boa, marca %s", (_, at, newSession, fica) => {
+    expect(
+      decideDeletion({
+        deletion: false,
+        status: 200,
+        before: { account: "eu", at },
+        account: "eu",
+        newSession,
+        now: AGORA,
+      }),
+    ).toEqual({
+      mark: fica === undefined ? null : { account: "eu", at: fica },
+      end: null,
     });
+  });
+
+  it.each([400, 409])("%i dentro do limite: a marca sai na hora", (status) => {
+    expect(
+      decideDeletion({
+        deletion: true,
+        status,
+        before: { account: "eu", at: AGORA },
+        account: "eu",
+        now: AGORA,
+      }).mark,
+    ).toBeNull();
+  });
+});
+
+describe("readDeletionMark: só o que o app grava", () => {
+  it.each([
+    ["a marca de hoje", { account: "eu", at: 5 }, { account: "eu", at: 5 }],
+    ["a marca sem hora", { account: "eu", at: null }, { account: "eu", at: null }],
+    ["o texto da versão anterior", "eu", { account: "eu", at: null }],
+    ["nada", null, null],
+    ["conta que não é texto", { account: 7, at: 5 }, null],
+    ["conta vazia", { account: "", at: 5 }, null],
+    ["texto vazio", "", null],
+    ["hora que não é número", { account: "eu", at: NaN }, { account: "eu", at: null }],
+    // `1e999` num JSON é lido como infinito
+    ["hora infinita", JSON.parse('{"account":"eu","at":1e999}'), { account: "eu", at: null }],
+    ["hora infinita para trás", JSON.parse('{"account":"eu","at":-1e999}'), { account: "eu", at: null }],
+  ])("%s", (_, gravada, lida) => {
+    expect(readDeletionMark(gravada)).toEqual(lida);
   });
 });
 
@@ -161,7 +224,7 @@ describe("exclusão da conta sem resposta", () => {
     const pedido = deleteMyAccount("senha");
     await new Promise((ok) => setTimeout(ok, 10));
     expect(envio).not.toHaveBeenCalled();
-    expect(noDisco().pendingDeletion).toBe(CHAVE_ANA);
+    expect(noDisco().pendingDeletion?.account).toBe(CHAVE_ANA);
 
     gravou();
     await pedido;
@@ -295,6 +358,106 @@ describe("exclusão da conta sem resposta", () => {
       expect(favoritos()).toEqual([]);
       expect(await readDeviceToken()).toBeNull();
     });
+
+    /** Fecha o app e abre de novo, com o disco como ficou (ou o que for dado). */
+    const reabrir = async (pendingDeletion?: unknown) => {
+      const disco = JSON.parse(guardado.get("_auth_storage")!);
+      if (pendingDeletion !== undefined) {
+        disco.state.pendingDeletion = pendingDeletion;
+      }
+      useAuthStore.setState({ token: null, pendingDeletion: null });
+      guardado.set("_auth_storage", JSON.stringify(disco));
+      await useAuthStore.persist.rehydrate();
+    };
+    const minutos = (n: number) => (agora += n * 60_000);
+    const conferirConta = async () => {
+      respostas["get /users/me"] = 200;
+      await api.get("/users/me");
+    };
+
+    it("a marca resiste a uma resposta boa dentro do limite, e sai depois dele", async () => {
+      entrar(tokenDeUmDia());
+      respostas["delete /users/me"] = "timeout";
+      await deleteMyAccount("senha").catch(() => {});
+
+      minutos(5);
+      await conferirConta();
+      expect(marca()).toBe(CHAVE_ANA);
+
+      await reabrir();
+      minutos(4);
+      await conferirConta();
+      expect(marca()).toBe(CHAVE_ANA);
+      expect(noDisco().pendingDeletion.account).toBe(CHAVE_ANA);
+
+      minutos(1);
+      await conferirConta();
+      expect(marca()).toBeNull();
+      expect(noDisco().pendingDeletion).toBeNull();
+    });
+
+    it("a exclusão que terminou depois de uma resposta boa ainda limpa o aparelho", async () => {
+      entrar(tokenDeUmDia());
+      respostas["delete /users/me"] = "timeout";
+      await deleteMyAccount("senha").catch(() => {});
+      await conferirConta();
+
+      minutos(1);
+      respostas["get /users/me"] = 401;
+      await api.get("/users/me").catch(() => {});
+
+      expect(favoritos()).toEqual([]);
+      expect(aviso()).toBe(ENCERRADA);
+    });
+
+    it("o limite conta da última tentativa", async () => {
+      entrar(tokenDeUmDia());
+      respostas["delete /users/me"] = "timeout";
+      await deleteMyAccount("senha").catch(() => {});
+      minutos(9);
+      await deleteMyAccount("senha").catch(() => {});
+
+      minutos(9);
+      await conferirConta();
+      expect(marca()).toBe(CHAVE_ANA);
+    });
+
+    it("o relógio que voltou não prende a marca para sempre", async () => {
+      entrar(tokenDeUmDia());
+      respostas["delete /users/me"] = "timeout";
+      await deleteMyAccount("senha").catch(() => {});
+
+      minutos(-365 * 24 * 60);
+      await conferirConta();
+      expect(marca()).toBe(CHAVE_ANA);
+      await reabrir();
+      minutos(10);
+      await conferirConta();
+      expect(marca()).toBeNull();
+    });
+
+    it("marca gravada sem hora: um 401 com o token válido ainda limpa", async () => {
+      entrar(tokenDeUmDia());
+      await reabrir(CHAVE_ANA);
+      expect(marca()).toBe(CHAVE_ANA);
+
+      await api.get("/users/me").catch(() => {});
+
+      expect(marca()).toBeNull();
+      expect(favoritos()).toEqual([]);
+      expect(aviso()).toBe(ENCERRADA);
+    });
+
+    it("marca gravada sem hora: as respostas boas a tiram, com o mesmo limite", async () => {
+      entrar(tokenDeUmDia());
+      await reabrir(CHAVE_ANA);
+
+      await conferirConta();
+      expect(marca()).toBe(CHAVE_ANA);
+      minutos(10);
+      await conferirConta();
+      expect(marca()).toBeNull();
+    });
   });
 
   it.each([400, 403, 409, 426, 429])(
@@ -344,7 +507,7 @@ describe("exclusão da conta sem resposta", () => {
       respostas["delete /users/me"] = status;
       await deleteMyAccount("senha").catch(() => {});
       expect(marca()).toBe(CHAVE_ANA);
-      expect(noDisco().pendingDeletion).toBe(CHAVE_ANA);
+      expect(noDisco().pendingDeletion?.account).toBe(CHAVE_ANA);
     },
   );
 
@@ -358,7 +521,10 @@ describe("exclusão da conta sem resposta", () => {
     respostas["delete /users/me"] = "timeout";
     await deleteMyAccount("senha").catch(() => {});
     respostas["get /users/me"] = 200;
+    const depois = Date.now() + DELETION_PROOF_DELAY_MS;
+    const relogio = jest.spyOn(Date, "now").mockReturnValue(depois);
     await api.get("/users/me");
+    relogio.mockRestore();
     expect(marca()).toBeNull();
     expect(noDisco().pendingDeletion).toBeNull();
   });
@@ -492,7 +658,7 @@ describe("exclusão da conta sem resposta", () => {
     });
 
     it.each([
-      ["com a marca de outra conta", userKeyFromToken(BIA)],
+      ["com a marca de outra conta", { account: userKeyFromToken(BIA)!, at: 1 }],
       ["sem marca", null],
     ])("%s: é uma saída comum, e a marca fica", async (_, antes) => {
       await arrumarAparelho();

@@ -38,11 +38,13 @@ import {
 } from "../utils/exportData";
 import { clearLocalData } from "../utils/localData";
 import { downloadBlobOnWeb, saveFileOnDevice } from "../utils/saveFile";
+import { withinSession } from "../utils/sessionGuard";
 
 import ScreenHeader from "../components/ScreenHeader";
 import PageContainer from "../components/PageContainer";
 import Sparkles from "lucide-react-native/dist/esm/icons/sparkles";
 import { tidyStatement } from "../services/api";
+import { isSessionEnded } from "../services/requestFailure";
 import ActionRow from "../components/ActionRow";
 import SectionTitle from "../components/SectionTitle";
 
@@ -99,69 +101,82 @@ export default function AdvancedOptions() {
     if (exporting) return;
     setExporting(true);
     try {
-      // O pacote deve refletir o servidor, não o cache de quando cada tela
-      // abriu — recarrega as quatro fontes antes de montar. Os stores engolem
-      // falhas individuais (setam error), então o export segue com o que veio.
-      //
-      // O extrato é a exceção: na primeira carga a store tem primeiro só os
-      // lançamentos recentes, e um backup com três meses no lugar de dois
-      // anos é pior que nenhum — sem o histórico inteiro, não gera arquivo
-      const [, historicoInteiro] = await Promise.all([
-        useUserStore.getState().fetchMe(),
-        useBankStore.getState().ensureHistory(),
-        useWalletStore.getState().fetchTransactions(),
-        useCategoriesStore.getState().fetch(),
-      ]);
-      if (!historicoInteiro) {
-        showToast(
-          "Não consegui carregar o extrato inteiro. Tente exportar de novo.",
-          "error",
-        );
-        return;
-      }
-      const prefs = usePreferencesStore.getState();
-      const payload = buildExportPayload({
-        me: useUserStore.getState().me,
-        fallbackName: useAuthStore.getState().userName,
-        preferences: {
-          theme: prefs.theme,
-          defaultCurrency: prefs.defaultCurrency,
-          language: prefs.language,
-          notificationsEnabled: prefs.notificationsEnabled,
-          biometricLogin: prefs.biometricLogin,
-          hideBalance: prefs.hideBalance,
-          cycleAnchorDay: selectCycleAnchorDay(prefs),
-        },
-        bankTransactions: useBankStore.getState().transactions,
-        walletTransactions: useWalletStore.getState().transactions,
-        categories: useCategoriesStore.getState().items,
-      });
-      const json = serializeExportPayload(payload);
-
+      const salvo = await withinSession(deliverBackup);
+      // Desistir da pasta não é erro: sem toast vermelho, sem vibração
+      if (!salvo) return;
       if (Platform.OS === "web") {
-        downloadBlobOnWeb(
-          new Blob([json], { type: "application/json" }),
-          exportFileName(),
-        );
         showToast("Arquivo gerado — confira seus downloads.", "success");
-      } else {
-        const salvo = await saveFileOnDevice({
-          fileName: exportFileName(),
-          mimeType: "application/json",
-          text: json,
-        });
-        // Desistir da pasta não é erro: sem toast vermelho, sem vibração
-        if (!salvo) return;
-        if (Platform.OS === "android") {
-          showToast("Arquivo salvo na pasta escolhida.", "success");
-        }
+      } else if (Platform.OS === "android") {
+        showToast("Arquivo salvo na pasta escolhida.", "success");
       }
       Haptics.notificationAsync();
-    } catch {
+    } catch (error) {
+      // Quem pediu já saiu: o aviso cairia sobre o login, ou sobre outra pessoa
+      if (isSessionEnded(error)) return;
       showToast("Não foi possível exportar agora.", "error");
     } finally {
       setExporting(false);
     }
+  };
+
+  /** Monta e entrega o backup; `false` quando nada foi entregue. */
+  const deliverBackup = async (ensureSession: () => void): Promise<boolean> => {
+    // O pacote deve refletir o servidor, não o cache de quando cada tela
+    // abriu — recarrega as quatro fontes antes de montar. Os stores engolem
+    // falhas individuais (setam error), então o export segue com o que veio.
+    //
+    // O extrato é a exceção: na primeira carga a store tem primeiro só os
+    // lançamentos recentes, e um backup com três meses no lugar de dois
+    // anos é pior que nenhum — sem o histórico inteiro, não gera arquivo
+    const [, historicoInteiro] = await Promise.all([
+      useUserStore.getState().fetchMe(),
+      useBankStore.getState().ensureHistory(),
+      useWalletStore.getState().fetchTransactions(),
+      useCategoriesStore.getState().fetch(),
+    ]);
+    // O fim da sessão esvazia os stores: o que se lê daqui em diante já seria
+    // de ninguém, ou de quem entrou
+    ensureSession();
+    if (!historicoInteiro) {
+      showToast(
+        "Não consegui carregar o extrato inteiro. Tente exportar de novo.",
+        "error",
+      );
+      return false;
+    }
+    const prefs = usePreferencesStore.getState();
+    const payload = buildExportPayload({
+      me: useUserStore.getState().me,
+      fallbackName: useAuthStore.getState().userName,
+      preferences: {
+        theme: prefs.theme,
+        defaultCurrency: prefs.defaultCurrency,
+        language: prefs.language,
+        notificationsEnabled: prefs.notificationsEnabled,
+        biometricLogin: prefs.biometricLogin,
+        hideBalance: prefs.hideBalance,
+        cycleAnchorDay: selectCycleAnchorDay(prefs),
+      },
+      bankTransactions: useBankStore.getState().transactions,
+      walletTransactions: useWalletStore.getState().transactions,
+      categories: useCategoriesStore.getState().items,
+    });
+    const json = serializeExportPayload(payload);
+
+    if (Platform.OS === "web") {
+      // Sem espera desde a conferência: a sessão ainda é a mesma
+      downloadBlobOnWeb(
+        new Blob([json], { type: "application/json" }),
+        exportFileName(),
+      );
+      return true;
+    }
+    return saveFileOnDevice({
+      fileName: exportFileName(),
+      mimeType: "application/json",
+      text: json,
+      ensureWanted: ensureSession,
+    });
   };
 
   const handleClearLocal = () => {
