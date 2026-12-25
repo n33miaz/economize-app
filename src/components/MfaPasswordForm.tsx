@@ -65,6 +65,13 @@ export default function MfaPasswordForm({
   const questionRef = useRef<ConfirmOptions | null>(null);
   const mountedRef = useRef(false);
 
+  // Quem diz se a pergunta daqui ainda está aberta é o store: o fim da sessão
+  // a fecha sem avisar ninguém
+  const isAsking = () => {
+    const { request } = useConfirmStore.getState();
+    return request !== null && request === questionRef.current;
+  };
+
   const change = (value: string) => {
     passwordRef.current = value;
     setPassword(value);
@@ -76,6 +83,9 @@ export default function MfaPasswordForm({
     return () => {
       mountedRef.current = false;
       passwordRef.current = "";
+      // A pergunta vai com o formulário, sem responder por ninguém: confirmar
+      // sem ele não faria nada. Já confirmada, ela espera o envio
+      if (!workingRef.current && isAsking()) useConfirmStore.getState().reset();
     };
   }, []);
 
@@ -114,11 +124,11 @@ export default function MfaPasswordForm({
 
   const submit = () => {
     if (!confirm) return send();
+    // Pela ref, como no envio: o botão só se desliga no próximo render
+    if (!passwordRef.current.trim()) return;
     // Perguntar de novo trocaria a pergunta aberta, e o store responderia a
-    // primeira com o `onCancel`, que esvazia a senha. Quem diz se ela ainda
-    // está aberta é o store: o fim da sessão a fecha sem avisar ninguém
-    const open = useConfirmStore.getState().request;
-    if (workingRef.current || (open && open === questionRef.current)) return;
+    // primeira com o `onCancel`, que esvazia a senha
+    if (workingRef.current || isAsking()) return;
     const question: ConfirmOptions = {
       ...confirm,
       onConfirm: send,

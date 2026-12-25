@@ -242,6 +242,60 @@ describe("MfaPasswordForm", () => {
       expect(onSubmit).not.toHaveBeenCalled();
     });
 
+    it("tela fechada com a pergunta aberta fecha a pergunta", async () => {
+      const { enviar, unmount } = montar({ confirm });
+      await enviar();
+      expect(useConfirmStore.getState().request).not.toBeNull();
+
+      unmount();
+
+      expect(useConfirmStore.getState().request).toBeNull();
+    });
+
+    it("tela fechada não fecha a pergunta de outra", async () => {
+      const { enviar, unmount } = montar({ confirm });
+      await enviar();
+      const outra = { title: "Outra", onConfirm: jest.fn() };
+      act(() => askConfirm(outra));
+
+      unmount();
+
+      expect(useConfirmStore.getState().request).toBe(outra);
+    });
+
+    it("tela fechada com o envio no caminho deixa o diálogo esperar por ele", async () => {
+      let terminar: () => void = () => {};
+      const { enviar, getByText, rerender } = montar(
+        {
+          confirm: { title: "Desligar?", confirmLabel: "Sim" },
+          onSubmit: () => new Promise<void>((resolve) => (terminar = resolve)),
+        },
+        <ConfirmDialog />,
+      );
+      await enviar();
+      fireEvent.press(getByText("Sim"));
+
+      rerender(<ConfirmDialog />);
+      expect(getByText("Desligar?")).toBeTruthy();
+
+      await act(async () => terminar());
+      expect(useConfirmStore.getState().request).toBeNull();
+    });
+
+    it("toque no mesmo instante em que a senha é esvaziada não pergunta", () => {
+      const { botao, campo } = montar({ confirm });
+      fireEvent.changeText(campo(), SENHA);
+
+      // Sem render entre os dois: o botão ainda está ligado
+      act(() => {
+        const { onClick } = botao().props;
+        campo().props.onChangeText("");
+        onClick({ stopPropagation: () => {} });
+      });
+
+      expect(useConfirmStore.getState().request).toBeNull();
+    });
+
     describe("um segundo toque com a pergunta aberta", () => {
       const montarComDialogo = (props: Partial<Props> = {}) => {
         const pergunta = {

@@ -142,4 +142,90 @@ describe("ConfirmDialog", () => {
 
     expect(getByText("Segundo")).toBeTruthy();
   });
+
+  it("pergunta confirmada e trocada com a ação rodando não recebe a recusa", async () => {
+    let terminar: () => void = () => {};
+    const onCancel = jest.fn();
+    const { getByText } = render(<ConfirmDialog />);
+    act(() => {
+      askConfirm({
+        title: "Primeiro",
+        confirmLabel: "Sim",
+        onConfirm: () => new Promise<void>((resolve) => (terminar = resolve)),
+        onCancel,
+      });
+    });
+    fireEvent.press(getByText("Sim"));
+
+    act(() => askConfirm({ title: "Segundo", onConfirm: jest.fn() }));
+    await act(async () => terminar());
+
+    expect(onCancel).not.toHaveBeenCalled();
+    // E o fim da primeira ação não fecha a segunda pergunta
+    expect(getByText("Segundo")).toBeTruthy();
+  });
+
+  it("recusa que lança ainda fecha o diálogo", async () => {
+    const onCancel = jest.fn(() => {
+      throw new Error("defeito");
+    });
+    const { getByText } = render(<ConfirmDialog />);
+    act(() =>
+      askConfirm({ title: "Confirma?", onConfirm: jest.fn(), onCancel }),
+    );
+
+    await act(async () => {
+      fireEvent.press(getByText("Cancelar"));
+    });
+
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(useConfirmStore.getState().request).toBeNull();
+  });
+
+  it("recusa que pergunta de novo deixa a segunda pergunta aberta", async () => {
+    const segunda = jest.fn();
+    const primeira = jest.fn(() =>
+      askConfirm({ title: "Segundo", onConfirm: jest.fn(), onCancel: segunda }),
+    );
+    const { getByText } = render(<ConfirmDialog />);
+    act(() =>
+      askConfirm({
+        title: "Primeiro",
+        onConfirm: jest.fn(),
+        onCancel: primeira,
+      }),
+    );
+
+    await act(async () => {
+      fireEvent.press(getByText("Cancelar"));
+    });
+
+    expect(getByText("Segundo")).toBeTruthy();
+    expect(primeira).toHaveBeenCalledTimes(1);
+    expect(segunda).not.toHaveBeenCalled();
+  });
+
+  it("a mesma pergunta refeita com a ação rodando espera a própria resposta", async () => {
+    const terminar: (() => void)[] = [];
+    const pergunta = {
+      title: "Confirma?",
+      confirmLabel: "Sim",
+      onConfirm: () =>
+        new Promise<void>((resolve) => {
+          terminar.push(resolve);
+        }),
+    };
+    const { getByText } = render(<ConfirmDialog />);
+    act(() => askConfirm(pergunta));
+    fireEvent.press(getByText("Sim"));
+    act(() => askConfirm(pergunta));
+    fireEvent.press(getByText("Sim"));
+    expect(terminar).toHaveLength(2);
+
+    await act(async () => terminar[0]());
+    expect(useConfirmStore.getState().request).toBe(pergunta);
+
+    await act(async () => terminar[1]());
+    expect(useConfirmStore.getState().request).toBeNull();
+  });
 });
